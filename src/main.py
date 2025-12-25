@@ -1,15 +1,41 @@
 import os
 import sys
 import argparse
+
+# NEW: import inference utilities
+from utils.inference_utils import load_model, run_inference
+
+# Existing imports for demos
 from src.algorithms import run_sklearn_demo, run_tensorflow_demo, run_pytorch_demo
+
+
+def cli_inference(args):
+    """Run inference from the command line."""
+    model = load_model(args.model)
+    input_values = [float(x) for x in args.input.split(",")]
+    prediction = run_inference(model, input_values)
+    print(f"Prediction: {prediction}")
+
 
 def main():
     # create artifact dirs only
-    os.makedirs("logs", exist_ok=True)
-    os.makedirs("models", exist_ok=True)
-    os.makedirs("plots", exist_ok=True)
+    os.makedirs("artifacts/logs", exist_ok=True)
+    os.makedirs("artifacts/models", exist_ok=True)
+    os.makedirs("artifacts/plots", exist_ok=True)
+    os.makedirs("artifacts/data", exist_ok=True)
+
 
     parser = argparse.ArgumentParser(description="ML Education Lab CLI")
+
+    # NEW: inference arguments
+    parser.add_argument("--inference", action="store_true",
+                        help="Run inference using a saved model")
+    parser.add_argument("--model", type=str,
+                        help="Path to the saved model file")
+    parser.add_argument("--input", type=str,
+                        help="Comma-separated input values for inference")
+
+    # Existing arguments
     parser.add_argument(
         "--framework",
         choices=["sklearn", "tensorflow", "pytorch"],
@@ -30,6 +56,15 @@ def main():
 
     args = parser.parse_args()
 
+    # NEW: inference mode takes priority
+    if args.inference:
+        if not args.model or not args.input:
+            print("Error: --model and --input are required for inference.")
+            return 1
+        cli_inference(args)
+        return 0
+
+    # Existing demo logic
     print(f"Running {args.framework} demo on {args.dataset} dataset...")
 
     if args.dry_run:
@@ -41,7 +76,6 @@ def main():
 
     try:
         if args.framework == "sklearn":
-            # sklearn supports all three datasets
             clf, acc = run_sklearn_demo(dataset=args.dataset)
             print(f"Model returned from demo: {clf}")
             print(f"Accuracy returned from demo: {acc:.2f}")
@@ -62,6 +96,7 @@ def main():
 
     print("Demo complete. Check logs/ and models/ for outputs.")
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())
