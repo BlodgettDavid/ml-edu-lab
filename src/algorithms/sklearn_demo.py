@@ -1,0 +1,178 @@
+import os
+import joblib
+from datetime import datetime
+import matplotlib.pyplot as plt
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, ConfusionMatrixDisplay
+from src.data_loaders import load_mnist_dataset, load_imdb_dataset
+from src.utils import save_log_and_plot
+from sklearn.datasets import load_iris
+from sklearn.model_selection import train_test_split
+from sklearn.feature_extraction.text import CountVectorizer
+
+def run_sklearn_demo(dataset="mnist", output_dir="artifacts"):
+    if dataset == "mnist":
+        return run_mnist_demo_sklearn(output_dir)
+    elif dataset == "iris":
+        return run_iris_demo_sklearn(output_dir)
+    elif dataset == "imdb":
+        return run_imdb_demo_sklearn(output_dir)
+    else:
+        raise ValueError(f"Unsupported dataset: {dataset}")
+
+def run_iris_demo_sklearn(output_dir="artifacts"):
+    timestamp = datetime.now().strftime("%Y-%m-%d_%H%M")
+
+    models_dir = os.path.join(output_dir, "models")
+    plots_dir = os.path.join(output_dir, "plots")
+    logs_dir = os.path.join(output_dir, "logs")
+    os.makedirs(models_dir, exist_ok=True)
+    os.makedirs(plots_dir, exist_ok=True)
+    os.makedirs(logs_dir, exist_ok=True)
+
+    # Load Iris dataset
+    iris = load_iris()
+    X_train, X_test, y_train, y_test = train_test_split(
+        iris.data, iris.target, test_size=0.2, random_state=42
+    )
+
+    # Train Logistic Regression
+    clf = LogisticRegression(max_iter=1000)
+    clf.fit(X_train, y_train)
+
+    # Evaluate
+    y_pred = clf.predict(X_test)
+    test_acc = accuracy_score(y_test, y_pred)
+
+    # Save confusion matrix plot
+    plot_path = os.path.join(plots_dir, f"iris_sklearn_confusion_{timestamp}.png")
+    ConfusionMatrixDisplay.from_predictions(y_test, y_pred)
+    plt.title("Confusion Matrix: Iris (sklearn)")
+    plt.savefig(plot_path)
+    plt.close()
+
+    # Save model
+    model_path = os.path.join(models_dir, f"iris_sklearn_model_{timestamp}.pkl")
+    joblib.dump(clf, model_path)
+
+    # Save log
+    save_log_and_plot(
+        dataset="iris",
+        framework="sklearn",
+        accuracy=test_acc,
+        loss=None,
+        epochs=None,
+        batch_size=None,
+        plot_path=plot_path,
+        logs_dir=logs_dir
+    )
+
+    return clf, test_acc
+
+
+def run_mnist_demo_sklearn(output_dir="artifacts"):
+    timestamp = datetime.now().strftime("%Y-%m-%d_%H%M")
+
+    models_dir = os.path.join(output_dir, "models")
+    plots_dir = os.path.join(output_dir, "plots")
+    logs_dir = os.path.join(output_dir, "logs")
+    os.makedirs(models_dir, exist_ok=True)
+    os.makedirs(plots_dir, exist_ok=True)
+    os.makedirs(logs_dir, exist_ok=True)
+
+    plot_path = os.path.join(plots_dir, f"mnist_sklearn_confusion_{timestamp}.png")
+    model_path = os.path.join(models_dir, f"mnist_sklearn_model_{timestamp}.pkl")
+
+    (x_train, y_train), (x_test, y_test) = load_mnist_dataset()
+    x_train = x_train.reshape(len(x_train), -1) / 255.0
+    x_test = x_test.reshape(len(x_test), -1) / 255.0
+
+    '''
+    instead of setting to 1000 iterations
+    could do instead:
+    Different solvers (lbfgs, saga, liblinear)
+    Scaling strategies (StandardScaler)
+    '''
+
+    clf = LogisticRegression(max_iter=1000)
+    clf.fit(x_train, y_train)
+
+    y_pred = clf.predict(x_test)
+    test_acc = accuracy_score(y_test, y_pred)
+
+    ConfusionMatrixDisplay.from_predictions(y_test, y_pred)
+    plt.title("Confusion Matrix: MNIST (sklearn)")
+    plt.savefig(plot_path)
+    plt.close()
+
+    joblib.dump(clf, model_path)
+
+    save_log_and_plot(
+        dataset="mnist",
+        framework="sklearn",
+        accuracy=test_acc,
+        loss=None,
+        epochs=None,
+        batch_size=None,
+        plot_path=plot_path,
+        logs_dir=logs_dir
+    )
+
+    return clf, test_acc
+
+
+def run_imdb_demo_sklearn(output_dir="artifacts"):
+    timestamp = datetime.now().strftime("%Y-%m-%d_%H%M")
+
+    models_dir = os.path.join(output_dir, "models")
+    plots_dir = os.path.join(output_dir, "plots")
+    logs_dir = os.path.join(output_dir, "logs")
+    os.makedirs(models_dir, exist_ok=True)
+    os.makedirs(plots_dir, exist_ok=True)
+    os.makedirs(logs_dir, exist_ok=True)
+
+    # Loader already returns train/test splits
+    X_train, X_test, y_train, y_test = load_imdb_dataset()
+
+    # Flatten padded sequences so LogisticRegression can handle them
+    X_train = X_train.reshape(len(X_train), -1)
+    X_test = X_test.reshape(len(X_test), -1)
+
+    clf = LogisticRegression(max_iter=1000)
+    clf.fit(X_train, y_train)
+
+    y_pred = clf.predict(X_test)
+    test_acc = accuracy_score(y_test, y_pred)
+
+    plot_path = os.path.join(plots_dir, f"imdb_sklearn_confusion_{timestamp}.png")
+    ConfusionMatrixDisplay.from_predictions(y_test, y_pred)
+    plt.title("Confusion Matrix: IMDB (sklearn)")
+    plt.savefig(plot_path)
+    plt.close()
+
+    model_path = os.path.join(models_dir, f"imdb_sklearn_model_{timestamp}.pkl")
+    joblib.dump(clf, model_path)
+
+    save_log_and_plot(
+        dataset="imdb",
+        framework="sklearn",
+        accuracy=test_acc,
+        loss=None,
+        epochs=None,
+        batch_size=None,
+        plot_path=plot_path,
+        logs_dir=logs_dir
+    )
+
+    return clf, test_acc
+
+
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description="Run sklearn demo")
+    parser.add_argument("--dataset", choices=["mnist", "iris", "imdb"], default="mnist")
+    parser.add_argument("--output_dir", default="artifacts")
+    args = parser.parse_args()
+
+    print(f"Running sklearn demo for dataset: {args.dataset}")
+    run_sklearn_demo(dataset=args.dataset, output_dir=args.output_dir)

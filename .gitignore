@@ -1,0 +1,16 @@
+# Python caches
+__pycache__/
+*.pyc
+
+# Virtual env
+.venv/
+
+# Generated artifacts (new architecture)
+artifacts/models/
+artifacts/plots/
+artifacts/logs/
+artifacts/data/
+
+# OS
+.DS_Store
+Thumbs.db
