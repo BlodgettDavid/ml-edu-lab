@@ -1,10 +1,14 @@
-from sklearn.model_selection import train_test_split
+# src/data_loaders/iris_loader.py
+
 import os
-os.environ["TF_CPP_MIN_LOG_LEVEL"] = "2"
+# central TF log suppression
+import src.config
 
-
-def load_iris_dataset(test_size=0.2, random_state=42):
+def load_iris_dataset():
     from sklearn.datasets import load_iris
     iris = load_iris()
-    X, y = iris.data, iris.target
-    return train_test_split(X, y, test_size=test_size, random_state=random_state)
+    X = iris.data
+    y = iris.target
+    feature_names = iris.feature_names
+    target_names = iris.target_names
+    return X, y, feature_names, target_names
