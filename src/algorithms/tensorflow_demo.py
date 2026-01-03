@@ -1,29 +1,40 @@
 import os
-import matplotlib.pyplot as plt
-import tensorflow as tf
-from tensorflow.keras import layers, models
-from src.data_loaders import load_mnist_dataset, load_imdb_dataset
-from src.utils import save_log_and_plot
 from datetime import datetime
 
+import matplotlib.pyplot as plt
+import numpy as np
+import tensorflow as tf
+from tensorflow.keras import layers, models
 
-#def run_imdb_demo_tensorflow(epochs=5, batch_size=128, dropout_rate=0.0,
-#                             depth=1, output_dir="artifacts"):
+from src.data_loaders import (
+    load_mnist_dataset,
+    load_imdb_dataset,
+    load_iris_dataset,
+)
+from src.utils import save_log_and_plot
+from sklearn.metrics import ConfusionMatrixDisplay, accuracy_score
 
 
-
-def run_mnist_demo_tensorflow(dataset="mnist", epochs=5, batch_size=128, dropout_rate=0.0,
-                        depth=1, output_dir="artifacts"):
-    # Ensure artifact subdirs
-    
-    timestamp = datetime.now().strftime("%Y-%m-%d_%H%M")
-        
+def _ensure_artifact_dirs(output_dir):
     models_dir = os.path.join(output_dir, "models")
     plots_dir = os.path.join(output_dir, "plots")
     logs_dir = os.path.join(output_dir, "logs")
     os.makedirs(models_dir, exist_ok=True)
     os.makedirs(plots_dir, exist_ok=True)
     os.makedirs(logs_dir, exist_ok=True)
+    return models_dir, plots_dir, logs_dir
+
+
+def run_mnist_demo_tensorflow(
+    dataset="mnist",
+    epochs=5,
+    batch_size=128,
+    dropout_rate=0.0,
+    depth=1,
+    output_dir="artifacts",
+):
+    timestamp = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
+    models_dir, plots_dir, logs_dir = _ensure_artifact_dirs(output_dir)
 
     model_path = os.path.join(models_dir, f"mnist_tensorflow_model_{timestamp}.keras")
     plot_path = os.path.join(plots_dir, f"mnist_tensorflow_curves_{timestamp}.png")
@@ -33,7 +44,7 @@ def run_mnist_demo_tensorflow(dataset="mnist", epochs=5, batch_size=128, dropout
     x_train = x_train.reshape(-1, 28, 28, 1).astype("float32") / 255.0
     x_test = x_test.reshape(-1, 28, 28, 1).astype("float32") / 255.0
 
-    # Build model
+    # Build model (simple MLP on flattened pixels)
     model = models.Sequential()
     model.add(layers.Flatten(input_shape=(28, 28, 1)))
     for _ in range(depth):
@@ -42,23 +53,28 @@ def run_mnist_demo_tensorflow(dataset="mnist", epochs=5, batch_size=128, dropout
             model.add(layers.Dropout(dropout_rate))
     model.add(layers.Dense(10, activation="softmax"))
 
-    model.compile(optimizer="adam",
-                  loss="sparse_categorical_crossentropy",
-                  metrics=["accuracy"])
+    model.compile(
+        optimizer="adam",
+        loss="sparse_categorical_crossentropy",
+        metrics=["accuracy"],
+    )
 
-    # Train
-    history = model.fit(x_train, y_train,
-                        epochs=epochs,
-                        batch_size=batch_size,
-                        validation_data=(x_test, y_test),
-                        verbose=2)
+    history = model.fit(
+        x_train,
+        y_train,
+        epochs=epochs,
+        batch_size=batch_size,
+        validation_data=(x_test, y_test),
+        verbose=2,
+    )
+
     # Save model
     model.save(model_path)
     print(f"Model saved to {model_path}")
 
-    # Save plot
-    plt.figure(figsize=(10,4))
-    plt.subplot(1,2,1)
+    # Save accuracy/loss curves (MNIST is still curves, not confusion matrix)
+    plt.figure(figsize=(10, 4))
+    plt.subplot(1, 2, 1)
     plt.plot(history.history["accuracy"], label="Train Accuracy")
     plt.plot(history.history["val_accuracy"], label="Validation Accuracy")
     plt.title("Accuracy: MNIST (TensorFlow)")
@@ -66,7 +82,7 @@ def run_mnist_demo_tensorflow(dataset="mnist", epochs=5, batch_size=128, dropout
     plt.ylabel("Accuracy")
     plt.legend()
 
-    plt.subplot(1,2,2)
+    plt.subplot(1, 2, 2)
     plt.plot(history.history["loss"], label="Train Loss")
     plt.plot(history.history["val_loss"], label="Validation Loss")
     plt.title("Loss: MNIST (TensorFlow)")
@@ -82,7 +98,6 @@ def run_mnist_demo_tensorflow(dataset="mnist", epochs=5, batch_size=128, dropout
     # Final evaluation
     test_loss, test_acc = model.evaluate(x_test, y_test, verbose=0)
 
-    # Unified artifact pipeline
     save_log_and_plot(
         dataset="mnist",
         framework="tensorflow",
@@ -93,90 +108,141 @@ def run_mnist_demo_tensorflow(dataset="mnist", epochs=5, batch_size=128, dropout
         dropout=dropout_rate,
         depth=depth,
         plot_path=plot_path,
-        logs_dir=logs_dir
+        logs_dir=logs_dir,
     )
 
     return model, test_acc
 
 
-def run_imdb_demo_tensorflow(epochs=3, batch_size=64, dropout_rate=0.0,
-                             depth=1, output_dir="artifacts"):
-    from datetime import datetime
-    timestamp = datetime.now().strftime("%Y-%m-%d_%H%M")
+def _build_imdb_cnn(
+    vocab_size=20000,
+    embed_dim=128,
+    num_filters=128,
+    kernel_size=5,
+    hidden_dim=128,
+    num_classes=2,
+    depth=2,
+    dropout_rate=0.3,
+    maxlen=500,
+):
+    """
+    CNN-based text classifier for IMDB.
 
-    # Ensure artifact subdirs
-    models_dir = os.path.join(output_dir, "models")
-    plots_dir = os.path.join(output_dir, "plots")
-    logs_dir = os.path.join(output_dir, "logs")
-    os.makedirs(models_dir, exist_ok=True)
-    os.makedirs(plots_dir, exist_ok=True)
-    os.makedirs(logs_dir, exist_ok=True)
+    Mirrors the PyTorch ImdbCNN:
+    - Embedding
+    - Conv1D stack (depth layers)
+    - GlobalMaxPooling1D
+    - Dense -> Dropout -> Dense
+    """
+    inputs = layers.Input(shape=(maxlen,), dtype="int32")
+    x = layers.Embedding(vocab_size, embed_dim, input_length=maxlen)(inputs)
+
+    for _ in range(depth):
+        x = layers.Conv1D(
+            filters=num_filters,
+            kernel_size=kernel_size,
+            padding="same",
+            activation="relu",
+        )(x)
+
+    x = layers.GlobalMaxPooling1D()(x)
+
+    if dropout_rate > 0:
+        x = layers.Dropout(dropout_rate)(x)
+
+    x = layers.Dense(hidden_dim, activation="relu")(x)
+
+    if dropout_rate > 0:
+        x = layers.Dropout(dropout_rate)(x)
+
+    outputs = layers.Dense(num_classes, activation="softmax")(x)
+
+    model = models.Model(inputs=inputs, outputs=outputs)
+    model.compile(
+        optimizer="adam",
+        loss="sparse_categorical_crossentropy",
+        metrics=["accuracy"],
+    )
+    return model
+
+
+def run_imdb_demo_tensorflow(
+    epochs=3,
+    batch_size=64,
+    dropout_rate=0.0,
+    depth=1,
+    output_dir="artifacts",
+):
+    timestamp = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
+    models_dir, plots_dir, logs_dir = _ensure_artifact_dirs(output_dir)
 
     model_path = os.path.join(models_dir, f"imdb_tensorflow_model_{timestamp}.keras")
     plot_path = os.path.join(plots_dir, f"imdb_tensorflow_confusion_{timestamp}.png")
 
-    # Load IMDB dataset
+    # Load IMDB
     X_train, X_test, y_train, y_test = load_imdb_dataset()
 
     vocab_size = 20000
     maxlen = 500
 
-    # Pad sequences for uniform length
+    # Pad sequences
     X_train = tf.keras.preprocessing.sequence.pad_sequences(X_train, maxlen=maxlen)
     X_test = tf.keras.preprocessing.sequence.pad_sequences(X_test, maxlen=maxlen)
 
-    # Build model
-    model = models.Sequential()
-    model.add(layers.Embedding(vocab_size, 128, input_length=maxlen))
-    model.add(layers.Flatten())
-    for _ in range(depth):
-        model.add(layers.Dense(128, activation="relu"))
-        if dropout_rate > 0:
-            model.add(layers.Dropout(dropout_rate))
-    model.add(layers.Dense(2, activation="softmax"))
+    # Build CNN model
+    model = _build_imdb_cnn(
+        vocab_size=vocab_size,
+        embed_dim=128,
+        num_filters=128,
+        kernel_size=5,
+        hidden_dim=128,
+        num_classes=2,
+        depth=depth,
+        dropout_rate=dropout_rate,
+        maxlen=maxlen,
+    )
 
-    model.compile(optimizer="adam",
-                  loss="sparse_categorical_crossentropy",
-                  metrics=["accuracy"])
+    # Callbacks: EarlyStopping + ReduceLROnPlateau
+    callbacks = [
+        tf.keras.callbacks.EarlyStopping(
+            monitor="val_loss",
+            patience=2,
+            restore_best_weights=True,
+        ),
+        tf.keras.callbacks.ReduceLROnPlateau(
+            monitor="val_loss",
+            factor=0.5,
+            patience=1,
+        ),
+    ]
 
-    # Train
-    history = model.fit(X_train, y_train,
-                        epochs=epochs,
-                        batch_size=batch_size,
-                        validation_data=(X_test, y_test),
-                        verbose=2)
+    history = model.fit(
+        X_train,
+        y_train,
+        epochs=epochs,
+        batch_size=batch_size,
+        validation_data=(X_test, y_test),
+        callbacks=callbacks,
+        verbose=2,
+    )
 
     # Save model
     model.save(model_path)
     print(f"Model saved to {model_path}")
 
-    # Save plot (accuracy/loss curves)
-    plt.figure(figsize=(10,4))
-    plt.subplot(1,2,1)
-    plt.plot(history.history["accuracy"], label="Train Accuracy")
-    plt.plot(history.history["val_accuracy"], label="Validation Accuracy")
-    plt.title("Accuracy: IMDB (TensorFlow)")
-    plt.xlabel("Epoch")
-    plt.ylabel("Accuracy")
-    plt.legend()
+    # Final evaluation on test set
+    test_loss, test_acc = model.evaluate(X_test, y_test, verbose=0)
 
-    plt.subplot(1,2,2)
-    plt.plot(history.history["loss"], label="Train Loss")
-    plt.plot(history.history["val_loss"], label="Validation Loss")
-    plt.title("Loss: IMDB (TensorFlow)")
-    plt.xlabel("Epoch")
-    plt.ylabel("Loss")
-    plt.legend()
+    # Confusion matrix (to mirror PyTorch)
+    y_pred_probs = model.predict(X_test, batch_size=batch_size, verbose=0)
+    y_pred = np.argmax(y_pred_probs, axis=1)
 
-    plt.tight_layout()
+    ConfusionMatrixDisplay.from_predictions(y_test, y_pred)
+    plt.title(f"Confusion Matrix: IMDB (TensorFlow CNN, depth={depth}, dropout={dropout_rate})")
     plt.savefig(plot_path)
     plt.close()
     print(f"Plot saved to {plot_path}")
 
-    # Final evaluation
-    test_loss, test_acc = model.evaluate(X_test, y_test, verbose=0)
-
-    # Unified artifact pipeline
     save_log_and_plot(
         dataset="imdb",
         framework="tensorflow",
@@ -187,34 +253,165 @@ def run_imdb_demo_tensorflow(epochs=3, batch_size=64, dropout_rate=0.0,
         dropout=dropout_rate,
         depth=depth,
         plot_path=plot_path,
-        logs_dir=logs_dir
+        logs_dir=logs_dir,
     )
 
     return model, test_acc
 
+
+def run_iris_demo_tensorflow(
+    epochs=50,
+    batch_size=16,
+    dropout_rate=0.0,
+    depth=1,
+    output_dir="artifacts",
+):
+    """
+    Simple MLP classifier for Iris, to mirror PyTorch Iris support.
+    """
+    timestamp = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
+    models_dir, plots_dir, logs_dir = _ensure_artifact_dirs(output_dir)
+
+    model_path = os.path.join(models_dir, f"iris_tensorflow_model_{timestamp}.keras")
+    plot_path = os.path.join(plots_dir, f"iris_tensorflow_confusion_{timestamp}.png")
+
+
+    # Load Iris
+    X, y, _, _ = load_iris_dataset()
+
+    from sklearn.model_selection import train_test_split
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y,
+        test_size=0.2,
+        random_state=42,
+        stratify=y
+    )
+    from sklearn.preprocessing import LabelEncoder
+    le = LabelEncoder()
+    y_train = le.fit_transform(y_train)
+    y_test = le.transform(y_test)
+
+    num_features = X_train.shape[1]
+    num_classes = len(np.unique(y_train))
+
+    inputs = layers.Input(shape=(num_features,))
+    x = inputs
+    for _ in range(depth):
+        x = layers.Dense(32, activation="relu")(x)
+        if dropout_rate > 0:
+            x = layers.Dropout(dropout_rate)(x)
+    outputs = layers.Dense(num_classes, activation="softmax")(x)
+
+    model = models.Model(inputs=inputs, outputs=outputs)
+    model.compile(
+        optimizer="adam",
+        loss="sparse_categorical_crossentropy",
+        metrics=["accuracy"],
+    )
+
+    callbacks = [
+        tf.keras.callbacks.EarlyStopping(
+            monitor="val_loss",
+            patience=5,
+            restore_best_weights=True,
+        ),
+        tf.keras.callbacks.ReduceLROnPlateau(
+            monitor="val_loss",
+            factor=0.5,
+            patience=2,
+        ),
+    ]
+
+    history = model.fit(
+        X_train,
+        y_train,
+        epochs=epochs,
+        batch_size=batch_size,
+        validation_split=0.2,
+        callbacks=callbacks,
+        verbose=0,
+    )
+
+    # Save model
+    model.save(model_path)
+    print(f"Model saved to {model_path}")
+
+    # Final evaluation
+    test_loss, test_acc = model.evaluate(X_test, y_test, verbose=0)
+
+    # Confusion matrix
+    y_pred_probs = model.predict(X_test, batch_size=batch_size, verbose=0)
+    y_pred = np.argmax(y_pred_probs, axis=1)
+
+    ConfusionMatrixDisplay.from_predictions(y_test, y_pred)
+    plt.title(f"Confusion Matrix: Iris (TensorFlow MLP, depth={depth}, dropout={dropout_rate})")
+    plt.savefig(plot_path)
+    plt.close()
+    print(f"Plot saved to {plot_path}")
+
+    save_log_and_plot(
+        dataset="iris",
+        framework="tensorflow",
+        accuracy=test_acc,
+        loss=test_loss,
+        epochs=epochs,
+        batch_size=batch_size,
+        dropout=dropout_rate,
+        depth=depth,
+        plot_path=plot_path,
+        logs_dir=logs_dir,
+    )
+
+    return model, test_acc
+
+
 def run_tensorflow_demo(dataset="mnist", **kwargs):
+
+    if dataset == "iris":
+        kwargs.setdefault("epochs", 50)
+        kwargs.setdefault("batch_size", 16)
+        kwargs.setdefault("depth", 1)
+        kwargs.setdefault("dropout_rate", 0.0)
+        return run_iris_demo_tensorflow(**kwargs)
+
+    if dataset == "imdb":
+        kwargs.setdefault("epochs", 3)
+        kwargs.setdefault("batch_size", 64)
+        kwargs.setdefault("depth", 1)
+        kwargs.setdefault("dropout_rate", 0.0)
+        return run_imdb_demo_tensorflow(**kwargs)
+
     if dataset == "mnist":
         return run_mnist_demo_tensorflow(**kwargs)
-    elif dataset == "imdb":
-        return run_imdb_demo_tensorflow(**kwargs)
-    else:
-        raise ValueError(f"Unsupported dataset: {dataset}")
+
+    raise ValueError(f"Unsupported dataset: {dataset}")
 
 if __name__ == "__main__":
     import argparse
+
     parser = argparse.ArgumentParser(description="Run TensorFlow demo")
-    parser.add_argument("--dataset", choices=["mnist", "imdb"], default="mnist")
-    parser.add_argument("--epochs", type=int, default=5)
-    parser.add_argument("--batch_size", type=int, default=128)
-    parser.add_argument("--dropout", type=float, default=0.0)
-    parser.add_argument("--depth", type=int, default=1)
+    parser.add_argument("--dataset", choices=["mnist", "imdb", "iris"], default="mnist")
+
+    # No defaults here — let dispatcher apply dataset-specific defaults
+    parser.add_argument("--epochs", type=int)
+    parser.add_argument("--batch_size", type=int)
+    parser.add_argument("--dropout", type=float)
+    parser.add_argument("--depth", type=int)
+
     parser.add_argument("--output_dir", default="artifacts")
     args = parser.parse_args()
 
+    # Build kwargs only for values the user explicitly provided
+    kwargs = {
+        "epochs": args.epochs,
+        "batch_size": args.batch_size,
+        "dropout_rate": args.dropout,
+        "depth": args.depth,
+        "output_dir": args.output_dir,
+    }
+
+    # Remove None so dispatcher defaults can apply
+    kwargs = {k: v for k, v in kwargs.items() if v is not None}
+
     print(f"Running TensorFlow demo for dataset: {args.dataset}")
-    run_tensorflow_demo(dataset=args.dataset,
-                        epochs=args.epochs,
-                        batch_size=args.batch_size,
-                        dropout_rate=args.dropout,
-                        depth=args.depth,
-                        output_dir=args.output_dir)
+    run_tensorflow_demo(dataset=args.dataset, **kwargs)

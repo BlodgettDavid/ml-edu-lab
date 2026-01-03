@@ -1,5 +1,6 @@
 # src/visualize/app.py
 
+
 import sys 
 import os
 
@@ -20,6 +21,104 @@ from src.data_loaders.mnist_loader import load_mnist_dataset
 from src.data_loaders.imdb_loader import load_imdb_dataset
 
 from src.data_loaders.imdb_full_loader import load_imdb_full
+
+
+
+# Placeholder imports for training functions
+# from src.training.sklearn_trainers import train_sklearn_model
+# from src.training.tf_trainers import train_tf_model
+# from src.training.torch_trainers import train_torch_model
+def training_page():
+
+    st.title("Model Training")
+
+    st.write("Select a dataset and framework, adjust hyperparameters, and train a model.")
+
+    # -----------------------------
+    # Dataset selection
+    # -----------------------------
+    dataset = st.selectbox(
+        "Choose a dataset",
+        ["Iris (Tabular)", "MNIST (Images)", "IMDB (Text)"]
+    )
+
+    # -----------------------------
+    # Framework selection
+    # -----------------------------
+    framework = st.selectbox(
+        "Choose a framework",
+        ["scikit-learn", "TensorFlow", "PyTorch"]
+    )
+
+    st.markdown("---")
+
+    # -----------------------------
+    # Hyperparameter panel
+    # -----------------------------
+    st.subheader("Hyperparameters")
+
+    if framework == "scikit-learn":
+        hp = {
+            "test_size": st.slider("Test Size (fraction)", 0.1, 0.5, 0.2),
+            "random_state": st.number_input("Random Seed", 0, 9999, 42),
+        }
+
+    elif framework == "TensorFlow":
+        hp = {
+            "epochs": st.slider("Epochs", 1, 20, 5),
+            "batch_size": st.selectbox("Batch Size", [16, 32, 64, 128]),
+            "learning_rate": st.selectbox("Learning Rate", [0.1, 0.01, 0.001]),
+        }
+
+    elif framework == "PyTorch":
+        hp = {
+            "epochs": st.slider("Epochs", 1, 20, 5),
+            "batch_size": st.selectbox("Batch Size", [16, 32, 64, 128]),
+            "learning_rate": st.selectbox("Learning Rate", [0.1, 0.01, 0.001]),
+        }
+
+    st.markdown("---")
+
+    # -----------------------------
+    # Train button
+    # -----------------------------
+    if st.button("Train Model"):
+
+        st.info("Loading dataset...")
+
+        # Load dataset
+        if dataset.startswith("Iris"):
+            X_train, X_test, y_train, y_test = load_iris_data()
+
+        elif dataset.startswith("MNIST"):
+            X_train, X_test, y_train, y_test = load_mnist_data()
+
+        elif dataset.startswith("IMDB"):
+            X_train, X_test, y_train, y_test, word_index = load_imdb_data()
+
+        st.success("Dataset loaded.")
+
+        st.info(f"Training using {framework}...")
+
+        # Placeholder training logic
+        # Replace these with real training functions
+        if framework == "scikit-learn":
+            result = {"accuracy": 0.95, "details": "SKLearn model trained (placeholder)"}
+
+        elif framework == "TensorFlow":
+            result = {"accuracy": 0.98, "details": "TensorFlow model trained (placeholder)"}
+
+        elif framework == "PyTorch":
+            result = {"accuracy": 0.97, "details": "PyTorch model trained (placeholder)"}
+
+        st.success("Training complete!")
+
+        # -----------------------------
+        # Results
+        # -----------------------------
+        st.subheader("Results")
+        st.write(f"**Accuracy:** {result['accuracy']}")
+        st.write(result["details"])
 
 
 def explore_imdb():

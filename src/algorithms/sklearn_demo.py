@@ -1,3 +1,34 @@
+"""
+Dataset Classification Notes (for Students)
+
+scikit-learn's LogisticRegression is *natively* a binary classifier, but it
+automatically extends to multi-class problems using one of two strategies:
+
+1. One-vs-Rest (OvR) – the default for most solvers
+   - Trains one binary classifier per class.
+   - Each classifier predicts “this class vs. all others.”
+   - Final prediction is the class with the highest score.
+
+2. Multinomial (Softmax Regression) – used when solver='lbfgs', 'newton-cg',
+   'sag', or 'saga' and multi_class='auto'
+   - Trains a single model with a softmax output layer.
+   - Produces a probability distribution over all classes.
+
+Dataset Types in This Project:
+- Iris: 3-class classification (NOT binary)
+- MNIST: 10-class classification (NOT binary)
+- IMDB: 2-class sentiment classification (binary)
+
+scikit-learn handles all three datasets automatically:
+- IMDB uses true binary logistic regression.
+- Iris and MNIST trigger OvR or multinomial softmax depending on the solver.
+
+This behavior is intentional and pedagogically useful:
+students see where logistic regression succeeds (Iris) and where it struggles
+(MNIST, IMDB), motivating the transition to neural networks.
+"""
+
+
 import os
 import joblib
 from datetime import datetime
@@ -6,7 +37,9 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, ConfusionMatrixDisplay
 from src.data_loaders import load_mnist_dataset, load_imdb_dataset
 from src.utils import save_log_and_plot
-from sklearn.datasets import load_iris
+
+from src.data_loaders import load_iris_dataset
+
 from sklearn.model_selection import train_test_split
 from sklearn.feature_extraction.text import CountVectorizer
 
@@ -21,7 +54,7 @@ def run_sklearn_demo(dataset="mnist", output_dir="artifacts"):
         raise ValueError(f"Unsupported dataset: {dataset}")
 
 def run_iris_demo_sklearn(output_dir="artifacts"):
-    timestamp = datetime.now().strftime("%Y-%m-%d_%H%M")
+    timestamp = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
 
     models_dir = os.path.join(output_dir, "models")
     plots_dir = os.path.join(output_dir, "plots")
@@ -31,10 +64,8 @@ def run_iris_demo_sklearn(output_dir="artifacts"):
     os.makedirs(logs_dir, exist_ok=True)
 
     # Load Iris dataset
-    iris = load_iris()
-    X_train, X_test, y_train, y_test = train_test_split(
-        iris.data, iris.target, test_size=0.2, random_state=42
-    )
+    X, y, feature_names, target_names = load_iris_dataset() 
+    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
 
     # Train Logistic Regression
     clf = LogisticRegression(max_iter=1000)
@@ -71,7 +102,7 @@ def run_iris_demo_sklearn(output_dir="artifacts"):
 
 
 def run_mnist_demo_sklearn(output_dir="artifacts"):
-    timestamp = datetime.now().strftime("%Y-%m-%d_%H%M")
+    timestamp = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
 
     models_dir = os.path.join(output_dir, "models")
     plots_dir = os.path.join(output_dir, "plots")
@@ -122,7 +153,7 @@ def run_mnist_demo_sklearn(output_dir="artifacts"):
 
 
 def run_imdb_demo_sklearn(output_dir="artifacts"):
-    timestamp = datetime.now().strftime("%Y-%m-%d_%H%M")
+    timestamp = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
 
     models_dir = os.path.join(output_dir, "models")
     plots_dir = os.path.join(output_dir, "plots")
