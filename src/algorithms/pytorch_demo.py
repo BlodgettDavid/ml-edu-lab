@@ -6,89 +6,136 @@ import torch.nn as nn
 import torch.optim as optim
 from torch.utils.data import DataLoader, TensorDataset
 from sklearn.metrics import accuracy_score, ConfusionMatrixDisplay
-from src.data_loaders import load_mnist_dataset, load_imdb_dataset
-from src.utils import save_log_and_plot
+
+# Correct relative imports
+from ..data_loaders.mnist_loader import load_mnist_dataset
+from ..data_loaders.imdb_loader import load_imdb_dataset
+
+from ..utils.artifact_utils import save_log_and_plot
 
 
-# ============================================================
-# MNIST — Dynamic MLP (depth + dropout)
-# ============================================================
-def run_mnist_demo_pytorch(output_dir, epochs, batch_size, depth, dropout):
+def run_mnist_demo_pytorch(output_dir="artifacts"):
+
     timestamp = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
-    models_dir, plots_dir, logs_dir = [
-        os.path.join(output_dir, d) for d in ["models", "plots", "logs"]
-    ]
-    for d in [models_dir, plots_dir, logs_dir]:
-        os.makedirs(d, exist_ok=True)
 
-    # Load MNIST
+    # Centralized artifact directory creation
+    from ..utils.artifact_utils import prepare_artifact_dirs
+    models_dir, plots_dir, logs_dir = prepare_artifact_dirs(output_dir)
+
+    # -----------------------------
+    # Load MNIST dataset
+    # -----------------------------
     (x_train, y_train), (x_test, y_test) = load_mnist_dataset()
-    x_train = torch.tensor(x_train.reshape(len(x_train), -1) / 255.0, dtype=torch.float32)
-    x_test  = torch.tensor(x_test.reshape(len(x_test), -1) / 255.0, dtype=torch.float32)
+
+    # Convert to PyTorch tensors
+    x_train = torch.tensor(x_train, dtype=torch.float32).unsqueeze(1)
+    x_test = torch.tensor(x_test, dtype=torch.float32).unsqueeze(1)
     y_train = torch.tensor(y_train, dtype=torch.long)
-    y_test  = torch.tensor(y_test, dtype=torch.long)
+    y_test = torch.tensor(y_test, dtype=torch.long)
 
     train_loader = DataLoader(
         TensorDataset(x_train, y_train),
-        batch_size=batch_size,
+        batch_size=64,
         shuffle=True
     )
+    test_loader = DataLoader(
+        TensorDataset(x_test, y_test),
+        batch_size=64,
+        shuffle=False
+    )
 
-    # Build dynamic MLP
-    layers = []
-    input_dim = 784
-    hidden_dim = 128
+    # -----------------------------
+    # Define simple CNN model
+    # -----------------------------
+    class SimpleCNN(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.conv = nn.Conv2d(1, 16, kernel_size=3, padding=1)
+            self.relu = nn.ReLU()
+            self.fc = nn.Linear(16 * 28 * 28, 10)
 
-    for i in range(depth):
-        layers.append(nn.Linear(input_dim if i == 0 else hidden_dim, hidden_dim))
-        layers.append(nn.ReLU())
-        if dropout > 0:
-            layers.append(nn.Dropout(dropout))
+        def forward(self, x):
+            x = self.relu(self.conv(x))
+            x = x.view(x.size(0), -1)
+            return self.fc(x)
 
-    layers.append(nn.Linear(hidden_dim, 10))
-    model = nn.Sequential(*layers)
-
+    model = SimpleCNN()
     criterion = nn.CrossEntropyLoss()
     optimizer = optim.Adam(model.parameters(), lr=0.001)
 
-    # Train
-    for epoch in range(epochs):
-        for xb, yb in train_loader:
+    # -----------------------------
+    # Training loop
+    # -----------------------------
+    for epoch in range(1):
+        for batch_x, batch_y in train_loader:
             optimizer.zero_grad()
-            outputs = model(xb)
-            loss = criterion(outputs, yb)
+            logits = model(batch_x)
+            loss = criterion(logits, batch_y)
             loss.backward()
             optimizer.step()
 
-    # Evaluate
-    with torch.no_grad():
-        preds = model(x_test).argmax(dim=1).numpy()
-    test_acc = accuracy_score(y_test.numpy(), preds)
+    # -----------------------------
+    # Evaluation
+    # -----------------------------
+    model.eval()
+    correct = 0
+    total = 0
+    all_preds = []
+    all_labels = []
 
-    # Confusion matrix
+    with torch.no_grad():
+        for batch_x, batch_y in test_loader:
+            logits = model(batch_x)
+            preds = torch.argmax(logits, dim=1)
+            correct += (preds == batch_y).sum().item()
+            total += batch_y.size(0)
+            all_preds.extend(preds.cpu().numpy())
+            all_labels.extend(batch_y.cpu().numpy())
+
+    test_acc = correct / total
+
+    # -----------------------------
+    # Save confusion matrix plot
+    # -----------------------------
     plot_path = os.path.join(plots_dir, f"mnist_pytorch_confusion_{timestamp}.png")
-    ConfusionMatrixDisplay.from_predictions(y_test.numpy(), preds)
-    plt.title(f"Confusion Matrix: MNIST (PyTorch, depth={depth}, dropout={dropout})")
+    ConfusionMatrixDisplay.from_predictions(all_labels, all_preds)
+    plt.title("Confusion Matrix: MNIST (PyTorch)")
     plt.savefig(plot_path)
     plt.close()
 
+    # -----------------------------
     # Save model
+    # -----------------------------
     model_path = os.path.join(models_dir, f"mnist_pytorch_model_{timestamp}.pt")
     torch.save(model.state_dict(), model_path)
 
-    # Log
+    # -----------------------------
+    # Save log
+    # -----------------------------
     save_log_and_plot(
         dataset="mnist",
         framework="pytorch",
         accuracy=test_acc,
         loss=None,
-        epochs=epochs,
-        batch_size=batch_size,
+        epochs=1,
+        batch_size=64,
         plot_path=plot_path,
         logs_dir=logs_dir
     )
 
-    return model, test_acc
+    # -----------------------------
+    # Structured return object
+    # -----------------------------
+    result = {
+        "framework": "pytorch",
+        "dataset": "mnist",
+        "accuracy": test_acc,
+        "model_path": model_path,
+        "plot_path": plot_path,
+        "timestamp": timestamp
+    }
+
+    return result
 
 
 class EarlyStopping:
@@ -280,14 +327,12 @@ def train_imdb_cnn(
     return model
 
 
-
 def run_imdb_demo_pytorch(output_dir, epochs, batch_size, depth, dropout):
     timestamp = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
-    models_dir, plots_dir, logs_dir = [
-        os.path.join(output_dir, d) for d in ["models", "plots", "logs"]
-    ]
-    for d in [models_dir, plots_dir, logs_dir]:
-        os.makedirs(d, exist_ok=True)
+
+    # Centralized artifact directory creation
+    from ..utils.artifact_utils import prepare_artifact_dirs
+    models_dir, plots_dir, logs_dir = prepare_artifact_dirs(output_dir)
 
     # Load IMDB
     X_train, X_test, y_train, y_test = load_imdb_dataset()
@@ -297,7 +342,7 @@ def run_imdb_demo_pytorch(output_dir, epochs, batch_size, depth, dropout):
     y_train = torch.tensor(y_train, dtype=torch.long)
     y_test = torch.tensor(y_test, dtype=torch.long)
 
-    # Clean, readable train/val split (Option A)
+    # Train/val split
     from sklearn.model_selection import train_test_split
     X_train_part, X_val, y_train_part, y_val = train_test_split(
         X_train, y_train, test_size=0.2, random_state=42
@@ -371,32 +416,41 @@ def run_imdb_demo_pytorch(output_dir, epochs, batch_size, depth, dropout):
         logs_dir=logs_dir,
     )
 
-    return model, test_acc
+    return {
+    "framework": "pytorch",
+    "dataset": "imdb",
+    "accuracy": float(test_acc),
+    "loss": None,
+    "epochs": epochs,
+    "batch_size": batch_size,
+    "dropout": dropout,
+    "depth": depth,
+    "model_path": model_path,
+    "plot_path": plot_path,
+    "timestamp": timestamp,
+    }
 
-# ============================================================
-# IRIS — Dynamic MLP (depth + dropout) with Early Stopping + LR Scheduling
-# ============================================================
+
+
 def run_iris_demo_pytorch(output_dir, epochs, batch_size, depth, dropout):
     from sklearn.model_selection import train_test_split
     from src.data_loaders import load_iris_dataset
 
     timestamp = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
-    models_dir, plots_dir, logs_dir = [
-        os.path.join(output_dir, d) for d in ["models", "plots", "logs"]
-    ]
-    for d in [models_dir, plots_dir, logs_dir]:
-        os.makedirs(d, exist_ok=True)
 
-    # Load Iris
+    # Centralized artifact directory creation
+    from ..utils.artifact_utils import prepare_artifact_dirs
+    models_dir, plots_dir, logs_dir = prepare_artifact_dirs(output_dir)
+
     # Load Iris
     X, y, _, _ = load_iris_dataset()
 
-    # Standardize features (critical for PyTorch stability)
+    # Standardize features
     from sklearn.preprocessing import StandardScaler
     scaler = StandardScaler()
     X = scaler.fit_transform(X)
 
-    # Single split ONLY — train/test
+    # Train/test split
     X_train, X_test, y_train, y_test = train_test_split(
         X, y, test_size=0.2, random_state=42, stratify=y
     )
@@ -407,7 +461,7 @@ def run_iris_demo_pytorch(output_dir, epochs, batch_size, depth, dropout):
     y_train = torch.tensor(y_train, dtype=torch.long)
     y_test  = torch.tensor(y_test, dtype=torch.long)
 
-    # Use TEST SET as validation set (same as TensorFlow)
+    # Use test set as validation set
     train_loader = DataLoader(
         TensorDataset(X_train, y_train),
         batch_size=batch_size,
@@ -419,9 +473,7 @@ def run_iris_demo_pytorch(output_dir, epochs, batch_size, depth, dropout):
         shuffle=False
     )
 
-    # -------------------------------
     # Build dynamic MLP
-    # -------------------------------
     layers = []
     input_dim = 4
     hidden_dim = 32
@@ -438,9 +490,7 @@ def run_iris_demo_pytorch(output_dir, epochs, batch_size, depth, dropout):
     criterion = nn.CrossEntropyLoss()
     optimizer = optim.Adam(model.parameters(), lr=0.001)
 
-    # -------------------------------
     # LR scheduler + Early stopping
-    # -------------------------------
     scheduler = optim.lr_scheduler.ReduceLROnPlateau(
         optimizer,
         mode="min",
@@ -452,9 +502,7 @@ def run_iris_demo_pytorch(output_dir, epochs, batch_size, depth, dropout):
     best_state = None
     best_val_loss = float("inf")
 
-    # -------------------------------
     # Training loop
-    # -------------------------------
     for epoch in range(1, epochs + 1):
         model.train()
         total_loss = 0.0
@@ -469,7 +517,7 @@ def run_iris_demo_pytorch(output_dir, epochs, batch_size, depth, dropout):
 
         avg_train_loss = total_loss / len(train_loader.dataset)
 
-        # Validation (using test set)
+        # Validation
         model.eval()
         val_loss = 0.0
         correct = 0
@@ -493,23 +541,18 @@ def run_iris_demo_pytorch(output_dir, epochs, batch_size, depth, dropout):
             f"val_acc={val_acc:.4f}"
         )
 
-        # Track best model
         if avg_val_loss < best_val_loss:
             best_val_loss = avg_val_loss
             best_state = model.state_dict()
 
-        # Early stopping
         if early_stopper.step(avg_val_loss):
             print(f"Early stopping triggered at epoch {epoch}.")
             break
 
-    # Restore best model
     if best_state is not None:
         model.load_state_dict(best_state)
 
-    # -------------------------------
     # Final evaluation
-    # -------------------------------
     with torch.no_grad():
         preds = model(X_test).argmax(dim=1).numpy()
     test_acc = accuracy_score(y_test.numpy(), preds)
@@ -537,23 +580,55 @@ def run_iris_demo_pytorch(output_dir, epochs, batch_size, depth, dropout):
         logs_dir=logs_dir
     )
 
-    return model, test_acc
-
+    return {
+    "framework": "pytorch",
+    "dataset": "iris",
+    "accuracy": float(test_acc),
+    "loss": None,
+    "epochs": epochs,
+    "batch_size": batch_size,
+    "dropout": dropout,
+    "depth": depth,
+    "model_path": model_path,
+    "plot_path": plot_path,
+    "timestamp": timestamp,
+    }
 
 
 # ============================================================
 # Dispatcher & CLI
 # ============================================================
-def run_pytorch_demo(dataset, output_dir, epochs, batch_size, depth, dropout):
+def run_pytorch_demo(
+    dataset="imdb",
+    epochs=3,
+    batch_size=64,
+    depth=1,
+    dropout=0.0,
+    output_dir="artifacts",
+):
     if dataset == "mnist":
-        return run_mnist_demo_pytorch(output_dir, epochs, batch_size, depth, dropout)
+        return run_mnist_demo_pytorch(output_dir=output_dir)
+
     elif dataset == "imdb":
-        return run_imdb_demo_pytorch(output_dir, epochs, batch_size, depth, dropout)
+        return run_imdb_demo_pytorch(
+            output_dir=output_dir,
+            epochs=epochs,
+            batch_size=batch_size,
+            depth=depth,
+            dropout=dropout,
+        )
+
     elif dataset == "iris":
-        return run_iris_demo_pytorch(output_dir, epochs, batch_size, depth, dropout)
+        return run_iris_demo_pytorch(
+            output_dir=output_dir,
+            epochs=epochs,
+            batch_size=batch_size,
+            depth=depth,
+            dropout=dropout,
+        )
+
     else:
         raise ValueError(f"Unsupported dataset: {dataset}")
-
 
 if __name__ == "__main__":
     import argparse

@@ -1,12 +1,15 @@
 # src/visualize/app.py
-
-
-import sys 
+import sys
 import os
 
-# Ensure project root is on the Python path 
-ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")) 
-if ROOT_DIR not in sys.path: sys.path.append(ROOT_DIR)
+# Ensure project root is on the Python path
+ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+if ROOT_DIR not in sys.path:
+    sys.path.append(ROOT_DIR)
+
+# Use a non-interactive backend to avoid Tkinter thread errors
+import matplotlib
+matplotlib.use("Agg")
 
 # central TF log suppression
 import src.config
@@ -19,10 +22,48 @@ import matplotlib.pyplot as plt
 from src.data_loaders.iris_loader import load_iris_dataset
 from src.data_loaders.mnist_loader import load_mnist_dataset
 from src.data_loaders.imdb_loader import load_imdb_dataset
-
 from src.data_loaders.imdb_full_loader import load_imdb_full
 
+from streamlit.runtime.media_file_storage import MediaFileStorageError
 
+
+
+st.sidebar.markdown("### How to Exit the App")
+st.sidebar.info(
+    "To stop the GUI:\n"
+    "1. Close this browser tab.\n"
+    "2. Return to the terminal where the app is running.\n"
+    "3. Press **Ctrl + C** to stop the Streamlit server.\n\n"
+    "This is the normal and safe way to exit the application."
+)
+
+def safe_image_display(path, caption=None):
+    try:
+        st.image(path, caption=caption)
+    except MediaFileStorageError:
+        # Clear stale media cache
+        st.cache_data.clear()
+        st.cache_resource.clear()
+
+        # Try again after clearing cache
+        try:
+            st.image(path, caption=caption)
+        except Exception:
+            st.warning("Image could not be loaded. It may not exist yet.")
+
+def safe_pyplot(fig):
+    try:
+        st.pyplot(fig)
+    except MediaFileStorageError:
+        # Clear stale media cache
+        st.cache_data.clear()
+        st.cache_resource.clear()
+
+        # Try again after clearing cache
+        try:
+            st.pyplot(fig)
+        except Exception:
+            st.warning("Plot could not be rendered. It may not exist yet.")
 
 # Placeholder imports for training functions
 # from src.training.sklearn_trainers import train_sklearn_model
@@ -201,7 +242,8 @@ def explore_iris():
 
     st.write("### Pairplot")
     fig = sns.pairplot(df, hue="species", diag_kind="hist")
-    st.pyplot(fig)
+    safe_pyplot(fig)
+
 
 
 def explore_mnist():
@@ -231,7 +273,7 @@ def explore_mnist():
         axes[i].axis("off")
         axes[i].set_title(str(y_train[i]))
 
-    st.pyplot(fig)
+    safe_pyplot(fig)
 
 
 def page_data_exploration():

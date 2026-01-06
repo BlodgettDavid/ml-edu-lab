@@ -74,7 +74,7 @@ Every training run produces a clean set of artifacts inside the artifacts/ direc
 
 ## 5. Cross Platform Test Runner
 ```bash
-python run_tests.py
+python -m src.main --gui
 ```
 
 ---

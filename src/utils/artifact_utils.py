@@ -1,5 +1,5 @@
 import os
-from src.utils import save_log
+from .io_utils import save_log
 
 def save_log_and_plot(
     dataset,
@@ -46,3 +46,15 @@ def save_log_and_plot(
         print(f"Plot saved to {plot_path}")
 
     return message
+
+
+def prepare_artifact_dirs(output_dir="artifacts"):
+    models_dir = os.path.join(output_dir, "models")
+    plots_dir = os.path.join(output_dir, "plots")
+    logs_dir = os.path.join(output_dir, "logs")
+
+    os.makedirs(models_dir, exist_ok=True)
+    os.makedirs(plots_dir, exist_ok=True)
+    os.makedirs(logs_dir, exist_ok=True)
+
+    return models_dir, plots_dir, logs_dir

@@ -6,23 +6,17 @@ import numpy as np
 import tensorflow as tf
 from tensorflow.keras import layers, models
 
-from src.data_loaders import (
-    load_mnist_dataset,
-    load_imdb_dataset,
-    load_iris_dataset,
-)
-from src.utils import save_log_and_plot
-from sklearn.metrics import ConfusionMatrixDisplay, accuracy_score
+# Dataset loaders
+from ..data_loaders.mnist_loader import load_mnist_dataset
+from ..data_loaders.imdb_loader import load_imdb_dataset
+from ..data_loaders.iris_loader import load_iris_dataset
 
+# Artifact utilities
+from ..utils.artifact_utils import prepare_artifact_dirs, save_log_and_plot
 
-def _ensure_artifact_dirs(output_dir):
-    models_dir = os.path.join(output_dir, "models")
-    plots_dir = os.path.join(output_dir, "plots")
-    logs_dir = os.path.join(output_dir, "logs")
-    os.makedirs(models_dir, exist_ok=True)
-    os.makedirs(plots_dir, exist_ok=True)
-    os.makedirs(logs_dir, exist_ok=True)
-    return models_dir, plots_dir, logs_dir
+# Metrics
+from sklearn.metrics import ConfusionMatrixDisplay
+
 
 
 def run_mnist_demo_tensorflow(
@@ -34,7 +28,7 @@ def run_mnist_demo_tensorflow(
     output_dir="artifacts",
 ):
     timestamp = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
-    models_dir, plots_dir, logs_dir = _ensure_artifact_dirs(output_dir)
+    models_dir, plots_dir, logs_dir = prepare_artifact_dirs(output_dir)
 
     model_path = os.path.join(models_dir, f"mnist_tensorflow_model_{timestamp}.keras")
     plot_path = os.path.join(plots_dir, f"mnist_tensorflow_curves_{timestamp}.png")
@@ -111,7 +105,20 @@ def run_mnist_demo_tensorflow(
         logs_dir=logs_dir,
     )
 
-    return model, test_acc
+    return {
+        "framework": "tensorflow",
+        "dataset": dataset,
+        "accuracy": float(test_acc),
+        "loss": float(test_loss),
+        "epochs": epochs,
+        "batch_size": batch_size,
+        "dropout": dropout_rate,
+        "depth": depth,
+        "model_path": model_path,
+        "plot_path": plot_path,
+        "timestamp": timestamp,
+    }
+
 
 
 def _build_imdb_cnn(
@@ -166,6 +173,20 @@ def _build_imdb_cnn(
     return model
 
 
+    return {
+        "framework": "tensorflow",
+        "dataset": "imdb",
+        "accuracy": float(test_acc),
+        "loss": float(test_loss),
+        "epochs": epochs,
+        "batch_size": batch_size,
+        "dropout": dropout_rate,
+        "depth": depth,
+        "model_path": model_path,
+        "plot_path": plot_path,
+        "timestamp": timestamp,
+    }
+
 def run_imdb_demo_tensorflow(
     epochs=3,
     batch_size=64,
@@ -174,7 +195,7 @@ def run_imdb_demo_tensorflow(
     output_dir="artifacts",
 ):
     timestamp = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
-    models_dir, plots_dir, logs_dir = _ensure_artifact_dirs(output_dir)
+    models_dir, plots_dir, logs_dir = prepare_artifact_dirs(output_dir)
 
     model_path = os.path.join(models_dir, f"imdb_tensorflow_model_{timestamp}.keras")
     plot_path = os.path.join(plots_dir, f"imdb_tensorflow_confusion_{timestamp}.png")
@@ -202,27 +223,12 @@ def run_imdb_demo_tensorflow(
         maxlen=maxlen,
     )
 
-    # Callbacks: EarlyStopping + ReduceLROnPlateau
-    callbacks = [
-        tf.keras.callbacks.EarlyStopping(
-            monitor="val_loss",
-            patience=2,
-            restore_best_weights=True,
-        ),
-        tf.keras.callbacks.ReduceLROnPlateau(
-            monitor="val_loss",
-            factor=0.5,
-            patience=1,
-        ),
-    ]
-
     history = model.fit(
         X_train,
         y_train,
         epochs=epochs,
         batch_size=batch_size,
         validation_data=(X_test, y_test),
-        callbacks=callbacks,
         verbose=2,
     )
 
@@ -230,10 +236,10 @@ def run_imdb_demo_tensorflow(
     model.save(model_path)
     print(f"Model saved to {model_path}")
 
-    # Final evaluation on test set
+    # Final evaluation
     test_loss, test_acc = model.evaluate(X_test, y_test, verbose=0)
 
-    # Confusion matrix (to mirror PyTorch)
+    # Confusion matrix
     y_pred_probs = model.predict(X_test, batch_size=batch_size, verbose=0)
     y_pred = np.argmax(y_pred_probs, axis=1)
 
@@ -256,8 +262,19 @@ def run_imdb_demo_tensorflow(
         logs_dir=logs_dir,
     )
 
-    return model, test_acc
-
+    return {
+        "framework": "tensorflow",
+        "dataset": "imdb",
+        "accuracy": float(test_acc),
+        "loss": float(test_loss),
+        "epochs": epochs,
+        "batch_size": batch_size,
+        "dropout": dropout_rate,
+        "depth": depth,
+        "model_path": model_path,
+        "plot_path": plot_path,
+        "timestamp": timestamp,
+    }
 
 def run_iris_demo_tensorflow(
     epochs=50,
@@ -270,7 +287,7 @@ def run_iris_demo_tensorflow(
     Simple MLP classifier for Iris, to mirror PyTorch Iris support.
     """
     timestamp = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
-    models_dir, plots_dir, logs_dir = _ensure_artifact_dirs(output_dir)
+    models_dir, plots_dir, logs_dir = prepare_artifact_dirs(output_dir)
 
     model_path = os.path.join(models_dir, f"iris_tensorflow_model_{timestamp}.keras")
     plot_path = os.path.join(plots_dir, f"iris_tensorflow_confusion_{timestamp}.png")
@@ -362,7 +379,21 @@ def run_iris_demo_tensorflow(
         logs_dir=logs_dir,
     )
 
-    return model, test_acc
+    return {
+        "framework": "tensorflow",
+        "dataset": "iris",
+        "accuracy": float(test_acc),
+        "loss": float(test_loss),
+        "epochs": epochs,
+        "batch_size": batch_size,
+        "dropout": dropout_rate,
+        "depth": depth,
+        "model_path": model_path,
+        "plot_path": plot_path,
+        "timestamp": timestamp,
+    }
+
+
 
 
 def run_tensorflow_demo(dataset="mnist", **kwargs):
