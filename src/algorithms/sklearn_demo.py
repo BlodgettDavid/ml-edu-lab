@@ -46,186 +46,110 @@ from ..data_loaders.iris_loader import load_iris_dataset
 from ..utils.artifact_utils import save_log_and_plot
 
 
-def run_sklearn_demo(dataset="mnist", output_dir="artifacts"):
-    if dataset == "mnist":
-        return run_mnist_demo_sklearn(output_dir)
-    elif dataset == "iris":
-        return run_iris_demo_sklearn(output_dir)
+def run_sklearn_demo(
+    dataset,
+    test_size=0.2,
+    random_state=42,
+    output_dir="artifacts"
+):
+    """
+    Unified sklearn demo with user‑controlled test_size and random_state.
+    Produces:
+      - trained LogisticRegression model
+      - confusion matrix plot
+      - unified result dictionary
+    """
+
+    from sklearn.model_selection import train_test_split
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.metrics import accuracy_score, confusion_matrix
+    import matplotlib.pyplot as plt
+    import numpy as np
+    import os
+    from datetime import datetime
+
+    # -----------------------------------------
+    # Load dataset
+    # -----------------------------------------
+    if dataset == "iris":
+        from src.data_loaders.iris_loader import load_iris_dataset
+        X, y, _, _ = load_iris_dataset()
+    elif dataset == "mnist":
+        from src.data_loaders.mnist_loader import load_mnist_dataset
+        (X_train, y_train), (X_test, y_test) = load_mnist_dataset()
+        # Flatten images for sklearn
+        X = X_train.reshape(len(X_train), -1)
+        y = y_train
     elif dataset == "imdb":
-        return run_imdb_demo_sklearn(output_dir)
+        from src.data_loaders.imdb_loader import load_imdb_dataset
+
+        # Loader returns: X_train, X_test, y_train, y_test
+        X_train, X_test, y_train, y_test = load_imdb_dataset()
+
+        # For sklearn, we only use the training portion
+        X = X_train
+        y = y_train
     else:
         raise ValueError(f"Unsupported dataset: {dataset}")
 
-def run_iris_demo_sklearn(output_dir="artifacts"):
-    timestamp = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
-
-    from ..utils.artifact_utils import prepare_artifact_dirs
-    models_dir, plots_dir, logs_dir = prepare_artifact_dirs(output_dir)
-
-    # Load Iris dataset
-    X, y, feature_names, target_names = load_iris_dataset()
+    # -----------------------------------------
+    # Train/test split with user parameters
+    # -----------------------------------------
     X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=0.2, random_state=42
+        X, y,
+        test_size=test_size,
+        random_state=random_state,
+        stratify=y
     )
 
-    # Train Logistic Regression
-    clf = LogisticRegression(max_iter=1000)
-    clf.fit(X_train, y_train)
+    # -----------------------------------------
+    # Train model
+    # -----------------------------------------
+    model = LogisticRegression(max_iter=200)
+    model.fit(X_train, y_train)
 
+    # -----------------------------------------
     # Evaluate
-    y_pred = clf.predict(X_test)
-    test_acc = accuracy_score(y_test, y_pred)
+    # -----------------------------------------
+    y_pred = model.predict(X_test)
+    acc = accuracy_score(y_test, y_pred)
 
-    # Save confusion matrix plot
-    plot_path = os.path.join(plots_dir, f"iris_sklearn_confusion_{timestamp}.png")
-    ConfusionMatrixDisplay.from_predictions(y_test, y_pred)
-    plt.title("Confusion Matrix: Iris (sklearn)")
-    plt.savefig(plot_path)
-    plt.close()
-
-    # Save model
-    model_path = os.path.join(models_dir, f"iris_sklearn_model_{timestamp}.pkl")
-    joblib.dump(clf, model_path)
-
-    # Save log
-    save_log_and_plot(
-        dataset="iris",
-        framework="sklearn",
-        accuracy=test_acc,
-        loss=None,
-        epochs=None,
-        batch_size=None,
-        plot_path=plot_path,
-        logs_dir=logs_dir
-    )
-
-    # NEW: structured return object
-    result = {
-        "framework": "sklearn",
-        "dataset": "iris",
-        "accuracy": test_acc,
-        "model_path": model_path,
-        "plot_path": plot_path,
-        "timestamp": timestamp
-    }
-
-    return result
-
-
-
-def run_mnist_demo_sklearn(output_dir="artifacts"):
+    # -----------------------------------------
+    # Artifact paths
+    # -----------------------------------------
     timestamp = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
 
-    from ..utils.artifact_utils import prepare_artifact_dirs
-    models_dir, plots_dir, logs_dir = prepare_artifact_dirs(output_dir)
+    model_path = os.path.join(output_dir, "models", f"{dataset}_sklearn_model_{timestamp}.pkl")
+    plot_path = os.path.join(output_dir, "plots", f"{dataset}_sklearn_confusion_{timestamp}.png")
 
-    # Construct artifact paths
-    plot_path = os.path.join(plots_dir, f"mnist_sklearn_confusion_{timestamp}.png")
-    model_path = os.path.join(models_dir, f"mnist_sklearn_model_{timestamp}.pkl")
+    # Save model
+    import joblib
+    joblib.dump(model, model_path)
 
-    # Load MNIST dataset
-    (x_train, y_train), (x_test, y_test) = load_mnist_dataset()
-    x_train = x_train.reshape(len(x_train), -1) / 255.0
-    x_test = x_test.reshape(len(x_test), -1) / 255.0
-
-    # Train Logistic Regression
-    clf = LogisticRegression(max_iter=1000)
-    clf.fit(x_train, y_train)
-
-    # Evaluate
-    y_pred = clf.predict(x_test)
-    test_acc = accuracy_score(y_test, y_pred)
-
-    # Save confusion matrix plot
-    ConfusionMatrixDisplay.from_predictions(y_test, y_pred)
-    plt.title("Confusion Matrix: MNIST (sklearn)")
+    # Save confusion matrix
+    cm = confusion_matrix(y_test, y_pred)
+    plt.figure(figsize=(5, 4))
+    plt.imshow(cm, cmap="Blues")
+    plt.title(f"Confusion Matrix ({dataset}, sklearn)")
+    plt.colorbar()
+    plt.xlabel("Predicted")
+    plt.ylabel("True")
     plt.savefig(plot_path)
     plt.close()
 
-    # Save model
-    joblib.dump(clf, model_path)
+    save_log_and_plot( dataset=dataset, framework="sklearn", accuracy=acc, loss=None, epochs=None, batch_size=None, dropout=None, depth=None, plot_path=plot_path, logs_dir=os.path.join(output_dir, "logs"), )
 
-    # Save log
-    save_log_and_plot(
-        dataset="mnist",
-        framework="sklearn",
-        accuracy=test_acc,
-        loss=None,
-        epochs=None,
-        batch_size=None,
-        plot_path=plot_path,
-        logs_dir=logs_dir
-    )
-
-    # NEW: structured return object
-    result = {
-        "framework": "sklearn",
-        "dataset": "mnist",
-        "accuracy": test_acc,
-        "model_path": model_path,
-        "plot_path": plot_path,
-        "timestamp": timestamp
+    # -----------------------------------------
+    # Unified return dictionary
+    # -----------------------------------------
+    return {
+    "framework": "sklearn",
+    "dataset": dataset,
+    "accuracy": float(acc),
+    "model_path": model_path,
+    "confusion_matrix_path": plot_path,
+    "timestamp": timestamp,
     }
-
-    return result
-
-
-def run_imdb_demo_sklearn(output_dir="artifacts"):
-    timestamp = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
-
-    from ..utils.artifact_utils import prepare_artifact_dirs
-    models_dir, plots_dir, logs_dir = prepare_artifact_dirs(output_dir)
-
-    # Loader already returns train/test splits
-    X_train, X_test, y_train, y_test = load_imdb_dataset()
-
-    # Flatten padded sequences so LogisticRegression can handle them
-    X_train = X_train.reshape(len(X_train), -1)
-    X_test = X_test.reshape(len(X_test), -1)
-
-    # Train Logistic Regression
-    clf = LogisticRegression(max_iter=1000)
-    clf.fit(X_train, y_train)
-
-    # Evaluate
-    y_pred = clf.predict(X_test)
-    test_acc = accuracy_score(y_test, y_pred)
-
-    # Save confusion matrix plot
-    plot_path = os.path.join(plots_dir, f"imdb_sklearn_confusion_{timestamp}.png")
-    ConfusionMatrixDisplay.from_predictions(y_test, y_pred)
-    plt.title("Confusion Matrix: IMDB (sklearn)")
-    plt.savefig(plot_path)
-    plt.close()
-
-    # Save model
-    model_path = os.path.join(models_dir, f"imdb_sklearn_model_{timestamp}.pkl")
-    joblib.dump(clf, model_path)
-
-    # Save log
-    save_log_and_plot(
-        dataset="imdb",
-        framework="sklearn",
-        accuracy=test_acc,
-        loss=None,
-        epochs=None,
-        batch_size=None,
-        plot_path=plot_path,
-        logs_dir=logs_dir
-    )
-
-    # NEW: structured return object
-    result = {
-        "framework": "sklearn",
-        "dataset": "imdb",
-        "accuracy": test_acc,
-        "model_path": model_path,
-        "plot_path": plot_path,
-        "timestamp": timestamp
-    }
-    return result
-
-
 
 if __name__ == "__main__":
     import argparse

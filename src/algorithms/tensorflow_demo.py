@@ -18,12 +18,11 @@ from ..utils.artifact_utils import prepare_artifact_dirs, save_log_and_plot
 from sklearn.metrics import ConfusionMatrixDisplay
 
 
-
 def run_mnist_demo_tensorflow(
     dataset="mnist",
     epochs=5,
     batch_size=128,
-    dropout_rate=0.0,
+    dropout=0.0,
     depth=1,
     output_dir="artifacts",
 ):
@@ -31,7 +30,8 @@ def run_mnist_demo_tensorflow(
     models_dir, plots_dir, logs_dir = prepare_artifact_dirs(output_dir)
 
     model_path = os.path.join(models_dir, f"mnist_tensorflow_model_{timestamp}.keras")
-    plot_path = os.path.join(plots_dir, f"mnist_tensorflow_curves_{timestamp}.png")
+    curves_path = os.path.join(plots_dir, f"mnist_tensorflow_curves_{timestamp}.png")
+    cm_path = os.path.join(plots_dir, f"mnist_tensorflow_confusion_{timestamp}.png")
 
     # Load MNIST
     (x_train, y_train), (x_test, y_test) = load_mnist_dataset()
@@ -43,8 +43,8 @@ def run_mnist_demo_tensorflow(
     model.add(layers.Flatten(input_shape=(28, 28, 1)))
     for _ in range(depth):
         model.add(layers.Dense(128, activation="relu"))
-        if dropout_rate > 0:
-            model.add(layers.Dropout(dropout_rate))
+        if dropout > 0:
+            model.add(layers.Dropout(dropout))
     model.add(layers.Dense(10, activation="softmax"))
 
     model.compile(
@@ -66,7 +66,7 @@ def run_mnist_demo_tensorflow(
     model.save(model_path)
     print(f"Model saved to {model_path}")
 
-    # Save accuracy/loss curves (MNIST is still curves, not confusion matrix)
+    # Accuracy/loss curves
     plt.figure(figsize=(10, 4))
     plt.subplot(1, 2, 1)
     plt.plot(history.history["accuracy"], label="Train Accuracy")
@@ -85,13 +85,24 @@ def run_mnist_demo_tensorflow(
     plt.legend()
 
     plt.tight_layout()
-    plt.savefig(plot_path)
+    plt.savefig(curves_path)
     plt.close()
-    print(f"Plot saved to {plot_path}")
+    print(f"Curves plot saved to {curves_path}")
 
     # Final evaluation
     test_loss, test_acc = model.evaluate(x_test, y_test, verbose=0)
 
+    # Confusion matrix
+    y_pred_probs = model.predict(x_test, batch_size=batch_size, verbose=0)
+    y_pred = np.argmax(y_pred_probs, axis=1)
+
+    ConfusionMatrixDisplay.from_predictions(y_test, y_pred)
+    plt.title(f"Confusion Matrix: MNIST (TensorFlow, depth={depth}, dropout={dropout})")
+    plt.savefig(cm_path)
+    plt.close()
+    print(f"Confusion matrix saved to {cm_path}")
+
+    # Log using curves plot as primary artifact
     save_log_and_plot(
         dataset="mnist",
         framework="tensorflow",
@@ -99,9 +110,9 @@ def run_mnist_demo_tensorflow(
         loss=test_loss,
         epochs=epochs,
         batch_size=batch_size,
-        dropout=dropout_rate,
+        dropout=dropout,
         depth=depth,
-        plot_path=plot_path,
+        plot_path=curves_path,
         logs_dir=logs_dir,
     )
 
@@ -112,13 +123,13 @@ def run_mnist_demo_tensorflow(
         "loss": float(test_loss),
         "epochs": epochs,
         "batch_size": batch_size,
-        "dropout": dropout_rate,
+        "dropout": dropout,
         "depth": depth,
         "model_path": model_path,
-        "plot_path": plot_path,
+        "curves_path": curves_path,
+        "confusion_matrix_path": cm_path,
         "timestamp": timestamp,
     }
-
 
 
 def _build_imdb_cnn(
@@ -129,7 +140,7 @@ def _build_imdb_cnn(
     hidden_dim=128,
     num_classes=2,
     depth=2,
-    dropout_rate=0.3,
+    dropout=0.3,
     maxlen=500,
 ):
     """
@@ -154,13 +165,13 @@ def _build_imdb_cnn(
 
     x = layers.GlobalMaxPooling1D()(x)
 
-    if dropout_rate > 0:
-        x = layers.Dropout(dropout_rate)(x)
+    if dropout > 0:
+        x = layers.Dropout(dropout)(x)
 
     x = layers.Dense(hidden_dim, activation="relu")(x)
 
-    if dropout_rate > 0:
-        x = layers.Dropout(dropout_rate)(x)
+    if dropout > 0:
+        x = layers.Dropout(dropout)(x)
 
     outputs = layers.Dense(num_classes, activation="softmax")(x)
 
@@ -173,24 +184,10 @@ def _build_imdb_cnn(
     return model
 
 
-    return {
-        "framework": "tensorflow",
-        "dataset": "imdb",
-        "accuracy": float(test_acc),
-        "loss": float(test_loss),
-        "epochs": epochs,
-        "batch_size": batch_size,
-        "dropout": dropout_rate,
-        "depth": depth,
-        "model_path": model_path,
-        "plot_path": plot_path,
-        "timestamp": timestamp,
-    }
-
 def run_imdb_demo_tensorflow(
     epochs=3,
     batch_size=64,
-    dropout_rate=0.0,
+    dropout=0.0,
     depth=1,
     output_dir="artifacts",
 ):
@@ -200,7 +197,7 @@ def run_imdb_demo_tensorflow(
     model_path = os.path.join(models_dir, f"imdb_tensorflow_model_{timestamp}.keras")
     plot_path = os.path.join(plots_dir, f"imdb_tensorflow_confusion_{timestamp}.png")
 
-    # Load IMDB
+    # Load IMDB (already split)
     X_train, X_test, y_train, y_test = load_imdb_dataset()
 
     vocab_size = 20000
@@ -219,7 +216,7 @@ def run_imdb_demo_tensorflow(
         hidden_dim=128,
         num_classes=2,
         depth=depth,
-        dropout_rate=dropout_rate,
+        dropout=dropout,
         maxlen=maxlen,
     )
 
@@ -244,7 +241,7 @@ def run_imdb_demo_tensorflow(
     y_pred = np.argmax(y_pred_probs, axis=1)
 
     ConfusionMatrixDisplay.from_predictions(y_test, y_pred)
-    plt.title(f"Confusion Matrix: IMDB (TensorFlow CNN, depth={depth}, dropout={dropout_rate})")
+    plt.title(f"Confusion Matrix: IMDB (TensorFlow CNN, depth={depth}, dropout={dropout})")
     plt.savefig(plot_path)
     plt.close()
     print(f"Plot saved to {plot_path}")
@@ -256,112 +253,96 @@ def run_imdb_demo_tensorflow(
         loss=test_loss,
         epochs=epochs,
         batch_size=batch_size,
-        dropout=dropout_rate,
+        dropout=dropout,
         depth=depth,
         plot_path=plot_path,
         logs_dir=logs_dir,
     )
 
     return {
-        "framework": "tensorflow",
-        "dataset": "imdb",
-        "accuracy": float(test_acc),
-        "loss": float(test_loss),
-        "epochs": epochs,
-        "batch_size": batch_size,
-        "dropout": dropout_rate,
-        "depth": depth,
-        "model_path": model_path,
-        "plot_path": plot_path,
-        "timestamp": timestamp,
+    "framework": "tensorflow",
+    "dataset": "imdb",
+    "accuracy": float(test_acc),
+    "loss": float(test_loss),
+    "epochs": epochs,
+    "batch_size": batch_size,
+    "dropout": dropout,
+    "depth": depth,
+    "model_path": model_path,
+    "confusion_matrix_path": plot_path,
+    "timestamp": timestamp,
     }
+
+
+
+
+
 
 def run_iris_demo_tensorflow(
     epochs=50,
     batch_size=16,
-    dropout_rate=0.0,
     depth=1,
+    dropout=0.0,
     output_dir="artifacts",
 ):
-    """
-    Simple MLP classifier for Iris, to mirror PyTorch Iris support.
-    """
     timestamp = datetime.now().strftime("%Y-%m-%d_%H%M%S_%f")
     models_dir, plots_dir, logs_dir = prepare_artifact_dirs(output_dir)
 
     model_path = os.path.join(models_dir, f"iris_tensorflow_model_{timestamp}.keras")
     plot_path = os.path.join(plots_dir, f"iris_tensorflow_confusion_{timestamp}.png")
 
-
-    # Load Iris
+    # Load dataset
     X, y, _, _ = load_iris_dataset()
 
+    # Train/test split
     from sklearn.model_selection import train_test_split
+
     X_train, X_test, y_train, y_test = train_test_split(
-        X, y,
-        test_size=0.2,
-        random_state=42,
-        stratify=y
+        X, y, test_size=0.2, random_state=42, stratify=y
     )
-    from sklearn.preprocessing import LabelEncoder
-    le = LabelEncoder()
-    y_train = le.fit_transform(y_train)
-    y_test = le.transform(y_test)
 
-    num_features = X_train.shape[1]
-    num_classes = len(np.unique(y_train))
-
-    inputs = layers.Input(shape=(num_features,))
+    # Build model (functional API)
+    inputs = tf.keras.Input(shape=(4,))
     x = inputs
-    for _ in range(depth):
-        x = layers.Dense(32, activation="relu")(x)
-        if dropout_rate > 0:
-            x = layers.Dropout(dropout_rate)(x)
-    outputs = layers.Dense(num_classes, activation="softmax")(x)
 
-    model = models.Model(inputs=inputs, outputs=outputs)
+    for _ in range(depth):
+        x = tf.keras.layers.Dense(16, activation="relu")(x)
+        if dropout > 0:
+            x = tf.keras.layers.Dropout(dropout)(x)
+
+    outputs = tf.keras.layers.Dense(3, activation="softmax")(x)
+
+    model = tf.keras.Model(inputs=inputs, outputs=outputs)
+
     model.compile(
         optimizer="adam",
         loss="sparse_categorical_crossentropy",
         metrics=["accuracy"],
     )
 
-    callbacks = [
-        tf.keras.callbacks.EarlyStopping(
-            monitor="val_loss",
-            patience=5,
-            restore_best_weights=True,
-        ),
-        tf.keras.callbacks.ReduceLROnPlateau(
-            monitor="val_loss",
-            factor=0.5,
-            patience=2,
-        ),
-    ]
-
+    # Train model
     history = model.fit(
         X_train,
         y_train,
         epochs=epochs,
         batch_size=batch_size,
-        validation_split=0.2,
-        callbacks=callbacks,
+        validation_split=0.1,
         verbose=0,
     )
+
+    # Evaluate
+    loss, acc = model.evaluate(X_test, y_test, verbose=0)
 
     # Save model
     model.save(model_path)
     print(f"Model saved to {model_path}")
 
-    # Final evaluation
-    test_loss, test_acc = model.evaluate(X_test, y_test, verbose=0)
-
     # Confusion matrix
-    y_pred_probs = model.predict(X_test, batch_size=batch_size, verbose=0)
+    y_pred_probs = model.predict(X_test, verbose=0)
     y_pred = np.argmax(y_pred_probs, axis=1)
 
     ConfusionMatrixDisplay.from_predictions(y_test, y_pred)
-    plt.title(f"Confusion Matrix: Iris (TensorFlow MLP, depth={depth}, dropout={dropout_rate})")
+    plt.title(f"Confusion Matrix: Iris (TensorFlow, depth={depth}, dropout={dropout})")
     plt.savefig(plot_path)
     plt.close()
     print(f"Plot saved to {plot_path}")
@@ -369,53 +350,56 @@ def run_iris_demo_tensorflow(
     save_log_and_plot(
         dataset="iris",
         framework="tensorflow",
-        accuracy=test_acc,
-        loss=test_loss,
+        accuracy=acc,
+        loss=loss,
         epochs=epochs,
         batch_size=batch_size,
-        dropout=dropout_rate,
+        dropout=dropout,
         depth=depth,
         plot_path=plot_path,
         logs_dir=logs_dir,
     )
 
     return {
-        "framework": "tensorflow",
-        "dataset": "iris",
-        "accuracy": float(test_acc),
-        "loss": float(test_loss),
-        "epochs": epochs,
-        "batch_size": batch_size,
-        "dropout": dropout_rate,
-        "depth": depth,
-        "model_path": model_path,
-        "plot_path": plot_path,
-        "timestamp": timestamp,
+    "framework": "tensorflow",
+    "dataset": "iris",
+    "accuracy": float(acc),
+    "loss": float(loss),
+    "epochs": epochs,
+    "batch_size": batch_size,
+    "dropout": dropout,
+    "depth": depth,
+    "model_path": model_path,
+    "confusion_matrix_path": plot_path,
+    "timestamp": timestamp,
     }
-
-
+   
 
 
 def run_tensorflow_demo(dataset="mnist", **kwargs):
-
     if dataset == "iris":
         kwargs.setdefault("epochs", 50)
         kwargs.setdefault("batch_size", 16)
         kwargs.setdefault("depth", 1)
-        kwargs.setdefault("dropout_rate", 0.0)
+        kwargs.setdefault("dropout", 0.0)
         return run_iris_demo_tensorflow(**kwargs)
 
     if dataset == "imdb":
         kwargs.setdefault("epochs", 3)
         kwargs.setdefault("batch_size", 64)
         kwargs.setdefault("depth", 1)
-        kwargs.setdefault("dropout_rate", 0.0)
+        kwargs.setdefault("dropout", 0.0)
         return run_imdb_demo_tensorflow(**kwargs)
 
     if dataset == "mnist":
+        kwargs.setdefault("epochs", 5)
+        kwargs.setdefault("batch_size", 128)
+        kwargs.setdefault("depth", 1)
+        kwargs.setdefault("dropout", 0.0)
         return run_mnist_demo_tensorflow(**kwargs)
 
     raise ValueError(f"Unsupported dataset: {dataset}")
+
 
 if __name__ == "__main__":
     import argparse
@@ -436,7 +420,7 @@ if __name__ == "__main__":
     kwargs = {
         "epochs": args.epochs,
         "batch_size": args.batch_size,
-        "dropout_rate": args.dropout,
+        "dropout": args.dropout,
         "depth": args.depth,
         "output_dir": args.output_dir,
     }

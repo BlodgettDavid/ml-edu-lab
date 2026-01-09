@@ -65,58 +65,74 @@ def safe_pyplot(fig):
         except Exception:
             st.warning("Plot could not be rendered. It may not exist yet.")
 
-# Placeholder imports for training functions
-# from src.training.sklearn_trainers import train_sklearn_model
-# from src.training.tf_trainers import train_tf_model
-# from src.training.torch_trainers import train_torch_model
-def training_page():
+def page_train_model():
 
     st.title("Model Training")
-
     st.write("Select a dataset and framework, adjust hyperparameters, and train a model.")
 
     # -----------------------------
     # Dataset selection
     # -----------------------------
-    dataset = st.selectbox(
+    dataset_labels = {
+        "Iris (Tabular)": "iris",
+        "MNIST (Images)": "mnist",
+        "IMDB (Text)": "imdb"
+    }
+
+    dataset_display = st.selectbox(
         "Choose a dataset",
-        ["Iris (Tabular)", "MNIST (Images)", "IMDB (Text)"]
+        list(dataset_labels.keys())
     )
+
+    dataset = dataset_labels[dataset_display]
 
     # -----------------------------
     # Framework selection
     # -----------------------------
-    framework = st.selectbox(
+    framework_labels = {
+        "scikit-learn": "sklearn",
+        "TensorFlow": "tensorflow",
+        "PyTorch": "pytorch"
+    }
+
+    framework_display = st.selectbox(
         "Choose a framework",
-        ["scikit-learn", "TensorFlow", "PyTorch"]
+        list(framework_labels.keys())
     )
+
+    framework = framework_labels[framework_display]
 
     st.markdown("---")
 
     # -----------------------------
-    # Hyperparameter panel
+    # Hyperparameters
     # -----------------------------
     st.subheader("Hyperparameters")
 
-    if framework == "scikit-learn":
-        hp = {
-            "test_size": st.slider("Test Size (fraction)", 0.1, 0.5, 0.2),
-            "random_state": st.number_input("Random Seed", 0, 9999, 42),
-        }
+    if framework in ["tensorflow", "pytorch"]:
+        st.write("Deep learning hyperparameters:")
 
-    elif framework == "TensorFlow":
-        hp = {
-            "epochs": st.slider("Epochs", 1, 20, 5),
-            "batch_size": st.selectbox("Batch Size", [16, 32, 64, 128]),
-            "learning_rate": st.selectbox("Learning Rate", [0.1, 0.01, 0.001]),
-        }
+        epochs = st.number_input("Epochs", 1, 20, 3)
+        batch_size = st.number_input("Batch Size", 8, 256, 64)
+        depth = st.number_input("Model Depth (hidden layers)", 1, 5, 1)
+        dropout = st.slider("Dropout", 0.0, 0.5, 0.0)
 
-    elif framework == "PyTorch":
-        hp = {
-            "epochs": st.slider("Epochs", 1, 20, 5),
-            "batch_size": st.selectbox("Batch Size", [16, 32, 64, 128]),
-            "learning_rate": st.selectbox("Learning Rate", [0.1, 0.01, 0.001]),
-        }
+        # sklearn parameters not used
+        test_size = None
+        random_state = None
+
+    else:
+        st.write("Scikit‑learn hyperparameters (classical ML):")
+
+        test_size = st.slider("Test Size (fraction)", 0.1, 0.5, 0.2)
+        random_state = st.number_input("Random Seed", 0, 9999, 42)
+
+        # deep learning parameters not used
+        epochs = None
+        batch_size = None
+        depth = None
+        dropout = None
+
 
     st.markdown("---")
 
@@ -125,32 +141,22 @@ def training_page():
     # -----------------------------
     if st.button("Train Model"):
 
-        st.info("Loading dataset...")
+        st.info(f"Running {framework_display} demo on {dataset_display}...")
 
-        # Load dataset
-        if dataset.startswith("Iris"):
-            X_train, X_test, y_train, y_test = load_iris_data()
+        from src.main import run_demo
 
-        elif dataset.startswith("MNIST"):
-            X_train, X_test, y_train, y_test = load_mnist_data()
+        result = run_demo(
+        framework=framework,
+        dataset=dataset,
+        epochs=epochs or 0,
+        batch_size=batch_size or 0,
+        depth=depth or 0,
+        dropout=dropout or 0.0,
+        output_dir="artifacts",
+        test_size=test_size if framework == "sklearn" else None,
+        random_state=random_state if framework == "sklearn" else None
+        )
 
-        elif dataset.startswith("IMDB"):
-            X_train, X_test, y_train, y_test, word_index = load_imdb_data()
-
-        st.success("Dataset loaded.")
-
-        st.info(f"Training using {framework}...")
-
-        # Placeholder training logic
-        # Replace these with real training functions
-        if framework == "scikit-learn":
-            result = {"accuracy": 0.95, "details": "SKLearn model trained (placeholder)"}
-
-        elif framework == "TensorFlow":
-            result = {"accuracy": 0.98, "details": "TensorFlow model trained (placeholder)"}
-
-        elif framework == "PyTorch":
-            result = {"accuracy": 0.97, "details": "PyTorch model trained (placeholder)"}
 
         st.success("Training complete!")
 
@@ -158,8 +164,26 @@ def training_page():
         # Results
         # -----------------------------
         st.subheader("Results")
-        st.write(f"**Accuracy:** {result['accuracy']}")
-        st.write(result["details"])
+        st.write(f"**Framework:** {result['framework']}")
+        st.write(f"**Dataset:** {result['dataset']}")
+        st.write(f"**Accuracy:** {result['accuracy']:.4f}")
+        st.write(f"**Timestamp:** {result['timestamp']}")
+
+        # Always show confusion matrix
+        st.image(result["confusion_matrix_path"], caption="Confusion Matrix")
+
+        # Show MNIST curves if present
+        if "curves_path" in result:
+            st.image(result["curves_path"], caption="Training Curves (MNIST)")
+
+
+        # Model download
+        with open(result["model_path"], "rb") as f:
+            st.download_button(
+                label="Download Model",
+                data=f,
+                file_name=result["model_path"].split("/")[-1]
+            )
 
 
 def explore_imdb():
@@ -291,11 +315,6 @@ def page_data_exploration():
         explore_mnist()
     elif dataset_choice == "IMDB (text)":
         explore_imdb()
-
-
-def page_train_model():
-    st.header("Train a Model")
-    st.write("Select dataset, framework, and hyperparameters.")
 
 def page_evaluate_model():
     st.header("Evaluate Model")

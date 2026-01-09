@@ -12,6 +12,58 @@ from src.algorithms.tensorflow_demo import run_tensorflow_demo
 from src.algorithms.pytorch_demo import run_pytorch_demo
 from src.utils.artifact_utils import prepare_artifact_dirs
 
+def run_demo(
+    framework,
+    dataset,
+    epochs=0,
+    batch_size=0,
+    depth=0,
+    dropout=0.0,
+    output_dir="artifacts",
+    test_size=None,
+    random_state=None
+):
+    """
+    Unified dispatcher for GUI and programmatic demo execution.
+    """
+
+    # Ensure artifact directories exist
+    prepare_artifact_dirs(output_dir)
+
+    # --- sklearn ---
+    if framework == "sklearn":
+        return run_sklearn_demo(
+            dataset=dataset,
+            test_size=test_size,
+            random_state=random_state,
+            output_dir=output_dir
+        )
+
+    # --- TensorFlow ---
+    elif framework == "tensorflow":
+        return run_tensorflow_demo(
+            dataset=dataset,
+            epochs=epochs,
+            batch_size=batch_size,
+            depth=depth,
+            dropout=dropout,
+            output_dir=output_dir
+        )
+
+    # --- PyTorch ---
+    elif framework == "pytorch":
+        return run_pytorch_demo(
+            dataset=dataset,
+            epochs=epochs,
+            batch_size=batch_size,
+            depth=depth,
+            dropout=dropout,
+            output_dir=output_dir
+        )
+
+    else:
+        raise ValueError(f"Unsupported framework: {framework}")
+
 
 def print_demo_summary(result):
     print("\n=== Demo Summary ===")
