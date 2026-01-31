@@ -31,19 +31,26 @@ students see where logistic regression succeeds (Iris) and where it struggles
 
 import os
 import joblib
-from datetime import datetime
-import matplotlib.pyplot as plt
+import numpy as np
 
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import accuracy_score, ConfusionMatrixDisplay
+from sklearn.metrics import accuracy_score
 from sklearn.model_selection import train_test_split
 
-# Correct relative imports
+# Dataset loaders
 from ..data_loaders.mnist_loader import load_mnist_dataset
 from ..data_loaders.imdb_loader import load_imdb_dataset
 from ..data_loaders.iris_loader import load_iris_dataset
 
-from ..utils.artifact_utils import save_log_and_plot
+# Artifact utilities
+from ..utils.artifact_utils import (
+    save_log_and_plot,      # training
+    load_metadata,          # evaluation
+    build_confusion_path,   # evaluation
+    build_curves_path,       # evaluation
+    extract_timestamp_from_filename
+)
+
 
 
 def run_sklearn_demo(
@@ -149,6 +156,84 @@ def run_sklearn_demo(
     "model_path": model_path,
     "confusion_matrix_path": plot_path,
     "timestamp": timestamp,
+    }
+
+def load_sklearn_model(model_path: str, dataset: str) -> dict:
+    """
+    Load a saved sklearn model, run evaluation on the test set,
+    load artifacts, and return a unified result dictionary.
+    """
+
+    # -------------------------
+    # 1. Load the saved model
+    # -------------------------
+    model = joblib.load(model_path)
+
+    # -------------------------
+    # 2. Load the correct dataset
+    # -------------------------
+    if dataset == "iris":
+        X, y, _, _ = load_iris_dataset()
+        # sklearn will do its own split, so we evaluate on full dataset
+        X_test, y_test = X, y
+
+    elif dataset == "mnist":
+        (X_train, y_train), (X_test, y_test) = load_mnist_dataset()
+        # flatten for sklearn
+        X_test = X_test.reshape(len(X_test), -1)
+
+    elif dataset == "imdb":
+        X_train, X_test, y_train, y_test = load_imdb_dataset()
+        # sklearn uses only training portion for fitting, but evaluation uses test set
+
+    else:
+        raise ValueError(f"Unsupported dataset: {dataset}")
+
+    # -------------------------
+    # 3. Run inference
+    # -------------------------
+    y_pred = model.predict(X_test)
+
+    # Probability (if available)
+    if hasattr(model, "predict_proba"):
+        proba = model.predict_proba(X_test)
+        # take max probability for each sample
+        y_proba = np.max(proba, axis=1)
+    else:
+        y_proba = None
+
+    # -------------------------
+    # 4. Compute accuracy
+    # -------------------------
+    accuracy = accuracy_score(y_test, y_pred)
+
+    # -------------------------
+    # 5. Load metadata + artifacts
+    # -------------------------
+    timestamp = extract_timestamp_from_filename(model_path)
+
+    metadata = load_metadata(dataset, "sklearn", timestamp)
+    confusion_path = build_confusion_path(dataset, "sklearn", timestamp)
+    curves_path = build_curves_path(dataset, "sklearn", timestamp)  # MNIST only
+
+    # -------------------------
+    # 6. Unified return dictionary
+    # -------------------------
+    return {
+        "framework": "sklearn",
+        "dataset": dataset,
+        "accuracy": accuracy,
+        "loss": None,  # sklearn has no loss
+        "epochs": metadata.get("epochs"),
+        "batch_size": metadata.get("batch_size"),
+        "dropout": metadata.get("dropout"),
+        "depth": metadata.get("depth"),
+        "model_path": model_path,
+        "confusion_matrix_path": confusion_path,
+        "curves_path": curves_path,
+        "timestamp": timestamp,
+        "prediction": y_pred[0],      # first sample prediction
+        "probability": y_proba[0] if y_proba is not None else None,
     }
 
 if __name__ == "__main__":

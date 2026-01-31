@@ -12,6 +12,12 @@ from src.algorithms.tensorflow_demo import run_tensorflow_demo
 from src.algorithms.pytorch_demo import run_pytorch_demo
 from src.utils.artifact_utils import prepare_artifact_dirs
 
+#for the evaluetion
+import os
+from .algorithms.sklearn_demo import load_sklearn_model
+from .algorithms.tensorflow_demo import load_tensorflow_model
+from .algorithms.pytorch_demo import load_pytorch_model
+
 def run_demo(
     framework,
     dataset,
@@ -84,6 +90,48 @@ def cli_inference(args):
     print(f"Prediction: {prediction}")
 
 
+def evaluate_model(model_path: str):
+    """
+    Unified dispatcher for loading and evaluating saved models.
+    Detects framework + dataset from filename and routes to correct loader.
+    Returns a unified result dictionary for the GUI.
+    """
+
+    filename = os.path.basename(model_path).lower()
+
+    # --- Detect framework ---
+    if "sklearn" in filename:
+        framework = "sklearn"
+    elif "tensorflow" in filename:
+        framework = "tensorflow"
+    elif "pytorch" in filename:
+        framework = "pytorch"
+    else:
+        raise ValueError(f"Cannot detect framework from filename: {filename}")
+
+    # --- Detect dataset ---
+    if "iris" in filename:
+        dataset = "iris"
+    elif "mnist" in filename:
+        dataset = "mnist"
+    elif "imdb" in filename:
+        dataset = "imdb"
+    else:
+        raise ValueError(f"Cannot detect dataset from filename: {filename}")
+
+    # --- Route to correct loader ---
+    if framework == "sklearn":
+        return load_sklearn_model(model_path, dataset)
+
+    if framework == "tensorflow":
+        return load_tensorflow_model(model_path, dataset)
+
+    if framework == "pytorch":
+        return load_pytorch_model(model_path, dataset)
+
+    raise ValueError(f"Unsupported framework: {framework}")
+
+
 def main():
     # Ensure artifact directories exist
     prepare_artifact_dirs("artifacts")
@@ -119,6 +167,17 @@ def main():
                         help="Launch the Streamlit GUI")
     parser.add_argument("--train", action="store_true",
                         help="Train a model using the specified framework and dataset")
+
+    
+    # Training hyperparameters
+    parser.add_argument("--epochs", type=int, default=0,
+                        help="Number of training epochs")
+    parser.add_argument("--batch_size", type=int, default=0,
+                        help="Batch size for training")
+    parser.add_argument("--depth", type=int, default=0,
+                        help="Model depth (number of layers)")
+    parser.add_argument("--dropout", type=float, default=0.0,
+                        help="Dropout rate for training")
 
     args = parser.parse_args()
 

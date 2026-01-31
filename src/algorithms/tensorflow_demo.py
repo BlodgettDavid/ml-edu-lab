@@ -12,10 +12,18 @@ from ..data_loaders.imdb_loader import load_imdb_dataset
 from ..data_loaders.iris_loader import load_iris_dataset
 
 # Artifact utilities
-from ..utils.artifact_utils import prepare_artifact_dirs, save_log_and_plot
+from ..utils.artifact_utils import (
+    extract_timestamp_from_filename,
+    build_confusion_path,
+    build_curves_path,
+    load_metadata,
+    prepare_artifact_dirs,
+    save_log_and_plot
+)
 
-# Metrics
+# Metrics (used only during training)
 from sklearn.metrics import ConfusionMatrixDisplay
+
 
 
 def run_mnist_demo_tensorflow(
@@ -102,18 +110,18 @@ def run_mnist_demo_tensorflow(
     plt.close()
     print(f"Confusion matrix saved to {cm_path}")
 
-    # Log using curves plot as primary artifact
+
     save_log_and_plot(
-        dataset="mnist",
-        framework="tensorflow",
-        accuracy=test_acc,
-        loss=test_loss,
-        epochs=epochs,
-        batch_size=batch_size,
-        dropout=dropout,
-        depth=depth,
-        plot_path=curves_path,
-        logs_dir=logs_dir,
+    framework="tensorflow",
+    dataset="mnist",
+    accuracy=float(test_acc),
+    epochs=epochs,
+    batch_size=batch_size,
+    dropout=dropout,
+    depth=depth,
+    confusion_matrix_path=cm_path,
+    curves_path=curves_path,
+    logs_dir=logs_dir,
     )
 
     return {
@@ -245,18 +253,19 @@ def run_imdb_demo_tensorflow(
     plt.savefig(plot_path)
     plt.close()
     print(f"Plot saved to {plot_path}")
+    
 
     save_log_and_plot(
-        dataset="imdb",
-        framework="tensorflow",
-        accuracy=test_acc,
-        loss=test_loss,
-        epochs=epochs,
-        batch_size=batch_size,
-        dropout=dropout,
-        depth=depth,
-        plot_path=plot_path,
-        logs_dir=logs_dir,
+    framework="tensorflow",
+    dataset="imdb",
+    accuracy=test_acc,
+    loss=test_loss,
+    epochs=epochs,
+    batch_size=batch_size,
+    dropout=dropout,
+    depth=depth,
+    plot_path=plot_path,
+    logs_dir=logs_dir,
     )
 
     return {
@@ -272,10 +281,6 @@ def run_imdb_demo_tensorflow(
     "confusion_matrix_path": plot_path,
     "timestamp": timestamp,
     }
-
-
-
-
 
 
 def run_iris_demo_tensorflow(
@@ -348,16 +353,16 @@ def run_iris_demo_tensorflow(
     print(f"Plot saved to {plot_path}")
 
     save_log_and_plot(
-        dataset="iris",
-        framework="tensorflow",
-        accuracy=acc,
-        loss=loss,
-        epochs=epochs,
-        batch_size=batch_size,
-        dropout=dropout,
-        depth=depth,
-        plot_path=plot_path,
-        logs_dir=logs_dir,
+    framework="tensorflow",
+    dataset="iris",
+    accuracy=acc,
+    loss=loss,
+    epochs=epochs,
+    batch_size=batch_size,
+    dropout=dropout,
+    depth=depth,
+    plot_path=plot_path,
+    logs_dir=logs_dir,
     )
 
     return {
@@ -373,7 +378,6 @@ def run_iris_demo_tensorflow(
     "confusion_matrix_path": plot_path,
     "timestamp": timestamp,
     }
-   
 
 
 def run_tensorflow_demo(dataset="mnist", **kwargs):
@@ -400,6 +404,78 @@ def run_tensorflow_demo(dataset="mnist", **kwargs):
 
     raise ValueError(f"Unsupported dataset: {dataset}")
 
+
+
+def load_tensorflow_model(model_path: str, dataset: str) -> dict:
+    """
+    Unified TensorFlow evaluation loader.
+    Loads a saved .keras model, runs inference, computes accuracy,
+    loads metadata, and returns a unified result dictionary.
+    """
+
+    # -------------------------
+    # Load model
+    # -------------------------
+    model = tf.keras.models.load_model(model_path)
+
+    # -------------------------
+    # Load dataset
+    # -------------------------
+    if dataset == "mnist":
+        (_, _), (x_test, y_test) = load_mnist_dataset()
+    elif dataset == "iris":
+        X, y, _, _ = load_iris_dataset()
+        from sklearn.model_selection import train_test_split
+        X_train, X_test, y_train, y_test = train_test_split(
+            X, y, test_size=0.2, random_state=42, stratify=y
+        )
+        x_test, y_test = X_test, y_test
+    elif dataset == "imdb":
+        _, x_test, _, y_test = load_imdb_dataset()
+    else:
+        raise ValueError(f"Unsupported dataset: {dataset}")
+
+    # -------------------------
+    # Run inference
+    # -------------------------
+    probs = model.predict(x_test)
+    preds = np.argmax(probs, axis=1)
+
+    accuracy = np.mean(preds == y_test)
+
+    # -------------------------
+    # Extract timestamp
+    # -------------------------
+    timestamp = extract_timestamp_from_filename(model_path)
+
+    # -------------------------
+    # Build artifact paths
+    # -------------------------
+    confusion_path = build_confusion_path(dataset, "tensorflow", timestamp)
+    curves_path = build_curves_path(dataset, "tensorflow", timestamp)
+
+    # -------------------------
+    # Load metadata JSON
+    # -------------------------
+    metadata = load_metadata(dataset, "tensorflow", timestamp)
+
+    # -------------------------
+    # Build unified return dictionary
+    # -------------------------
+    return {
+        "framework": "tensorflow",
+        "dataset": dataset,
+        "accuracy": float(accuracy),
+        "prediction": int(preds[0]),
+        "probability": float(np.max(probs[0])),
+        "timestamp": timestamp,
+        "confusion_matrix_path": confusion_path,
+        "curves_path": curves_path,
+        "epochs": metadata.get("epochs"),
+        "batch_size": metadata.get("batch_size"),
+        "depth": metadata.get("depth"),
+        "dropout": metadata.get("dropout"),
+    }
 
 if __name__ == "__main__":
     import argparse

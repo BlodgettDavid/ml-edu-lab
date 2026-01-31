@@ -26,6 +26,7 @@ from src.data_loaders.imdb_full_loader import load_imdb_full
 
 from streamlit.runtime.media_file_storage import MediaFileStorageError
 
+from src.visualize.display_utils import display_results
 
 
 st.sidebar.markdown("### How to Exit the App")
@@ -173,9 +174,8 @@ def page_train_model():
         st.image(result["confusion_matrix_path"], caption="Confusion Matrix")
 
         # Show MNIST curves if present
-        if "curves_path" in result:
-            st.image(result["curves_path"], caption="Training Curves (MNIST)")
-
+        if result.get("curves_path"):
+            st.image(result["curves_path"], caption="Training Curves")
 
         # Model download
         with open(result["model_path"], "rb") as f:
@@ -318,7 +318,22 @@ def page_data_exploration():
 
 def page_evaluate_model():
     st.header("Evaluate Model")
-    st.write("Load a saved model and view metrics.")
+
+    from src.utils.artifact_utils import list_models
+    from src.main import evaluate_model
+    from src.visualize.display_utils import display_results
+
+    models = list_models()
+
+    if not models:
+        st.warning("No saved models found. Train a model first.")
+        return
+
+    model_path = st.selectbox("Choose a saved model", models)
+
+    if st.button("Load and Evaluate Model"):
+        result = evaluate_model(model_path)
+        display_results(result)
 
 def page_inference():
     st.header("Run Inference")
