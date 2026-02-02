@@ -355,16 +355,12 @@ def page_inference():
             result = run_inference(model_path)
         display_inference_results(result)
 
-
-def page_dev_tests():
-    st.header("Developer Smoke Tests")
-    st.write("Run quick validation tests.")
-
 def main():
     st.sidebar.title("ML Education Lab")
+    
     page = st.sidebar.radio(
-        "Choose a mode:",
-        ["Data Exploration", "Train Model", "Evaluate Model", "Inference", "Developer Tests"]
+    "Choose a mode:",
+    ["Data Exploration", "Train Model", "Evaluate Model", "Inference"]
     )
 
     if page == "Data Exploration":
@@ -374,9 +370,7 @@ def main():
     elif page == "Evaluate Model":
         page_evaluate_model()
     elif page == "Inference":
-        page_inference()
-    elif page == "Developer Tests":
-        page_dev_tests()
+        page_inference()    
 
 if __name__ == "__main__":
     main()
