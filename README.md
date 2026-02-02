@@ -1,122 +1,140 @@
-# ML Education Lab
+# ML‑Edu‑Lab
 
-## 1. Overview
-The **ML Education Lab** is a reproducible, cross-framework machine learning education environment designed to help students explore core ML workflows across **scikit-learn**, **PyTorch**, and **TensorFlow**.
+ML‑Edu‑Lab is a cross‑framework machine learning education environment designed to teach end‑to‑end ML workflows using scikit‑learn, PyTorch, and TensorFlow. The project emphasizes reproducibility, clarity, and architectural consistency, making it ideal for students, educators, and anyone exploring how different ML frameworks approach the same problems.
 
-The project provides a clean, consistent, and transparent pipeline that demonstrates:
-* Loading and exploring datasets
-* Training models across multiple frameworks
-* Generating timestamped artifacts (models, plots, logs)
-* Evaluating results
-* Running inference
-* Visualizing data and model behavior
+The system provides a unified pipeline for:
 
-All training scripts follow a unified architecture and produce artifacts inside the artifacts/ directory.
+- Loading and exploring datasets
+- Training models across multiple frameworks
+- Saving timestamped artifacts (models, plots, logs)
+- Evaluating results
+- Running inference
+- Visualizing data and model behavior through a Streamlit GUI
 
----
-
-## 2. Project Structure
-```
-ml-edu-lab/
-│
-├── artifacts/                # Timestamped models, plots, logs (auto-generated)
-│   ├── models/
-│   ├── plots/
-│   └── logs/
-│
-├── src/
-│   ├── algorithms/           # Training demos (sklearn, PyTorch, TensorFlow)
-│   ├── data_loaders/         # Iris, MNIST, IMDB loaders
-│   ├── utils/                # Shared helpers (timestamping, logging, paths)
-│   ├── visualize/            # GUI (Streamlit app will live here)
-│   └── main.py               # Entry point for CLI or GUI launcher
-│
-├── run_tests.py              # Cross-platform interactive test runner
-├── requirements.txt          # Reproducible environment
-└── README.md                 # Project documentation
-```
+All training scripts follow a consistent architecture and write outputs into the artifacts/ directory.
 
 ---
 
-## 3. Running Training Scripts
-All frameworks share a unified CLI interface. 
+## 📁 Project Structure
 
-### Scikit-learn
-```bash
-python -m src.algorithms.sklearn_demo --dataset mnist
-python -m src.algorithms.sklearn_demo --dataset iris
-python -m src.algorithms.sklearn_demo --dataset imdb
-```
+    ml-edu-lab/
+    │
+    ├── artifacts/                # Auto-generated models, plots, logs
+    │   ├── models/
+    │   ├── plots/
+    │   └── logs/
+    │
+    ├── src/
+    │   ├── algorithms/           # Training demos (sklearn, PyTorch, TensorFlow)
+    │   ├── data_loaders/         # Iris, MNIST, IMDB loaders
+    │   ├── utils/                # Logging, timestamping, paths, inference helpers
+    │   ├── visualize/            # Streamlit GUI components
+    │   └── main.py               # CLI and GUI launcher
+    │
+    ├── run_tests.py              # Cross-framework interactive test runner
+    ├── requirements.txt          # Minimal reproducible environment
+    └── README.md                 # Project documentation
+
+---
+
+## 🚀 Running Training Scripts
+
+All frameworks share a unified command‑line interface.
+
+### Scikit‑learn
+
+    python -m src.algorithms.sklearn_demo --dataset iris
+    python -m src.algorithms.sklearn_demo --dataset mnist
+    python -m src.algorithms.sklearn_demo --dataset imdb
 
 ### PyTorch
-```bash
-python -m src.algorithms.pytorch_demo --dataset mnist --epochs 5 --batch_size 128 --depth 2
-python -m src.algorithms.pytorch_demo --dataset imdb --epochs 5 --batch_size 128 --depth 2
-python -m src.algorithms.pytorch_demo --dataset iris --epochs 5 --batch_size 32 --depth 2
-```
+
+    python -m src.algorithms.pytorch_demo --dataset iris --epochs 5 --batch_size 32 --depth 2
+    python -m src.algorithms.pytorch_demo --dataset mnist --epochs 5 --batch_size 128 --depth 2
+    python -m src.algorithms.pytorch_demo --dataset imdb --epochs 5 --batch_size 128 --depth 2
 
 ### TensorFlow
-```bash
-python -m src.algorithms.tensorflow_demo --dataset mnist --epochs 5 --batch_size 128 --depth 2
-python -m src.algorithms.tensorflow_demo --dataset imdb --epochs 5 --batch_size 128 --depth 2
-python -m src.algorithms.tensorflow_demo --dataset iris --epochs 5 --batch_size 32 --depth 2
-```
+
+    python -m src.algorithms.tensorflow_demo --dataset iris --epochs 5 --batch_size 32 --depth 2
+    python -m src.algorithms.tensorflow_demo --dataset mnist --epochs 5 --batch_size 128 --depth 2
+    python -m src.algorithms.tensorflow_demo --dataset imdb --epochs 5 --batch_size 128 --depth 2
 
 ---
 
-## 4. Artifact Architecture
-Every training run produces a clean set of artifacts inside the artifacts/ directory:
-* models/ — saved model files
-* plots/ — accuracy/loss curves or confusion matrices
-* logs/ — append‑only experiment log (results.log)
+## 📦 Artifact Architecture
+
+Each training run produces a complete set of reproducible artifacts:
+
+- models/ — saved model files
+- plots/ — confusion matrices and training curves
+- logs/ — append‑only experiment log
+
+All artifacts are timestamped for easy comparison across runs.
 
 ---
 
-## 5. Cross Platform Test Runner
-```bash
-python -m src.main --gui
-```
+## 🧪 Cross‑Framework Test Runner
+
+    python run_tests.py
+
+This script runs scikit‑learn, PyTorch, and TensorFlow demos end‑to‑end and confirms that the environment is correctly configured.
 
 ---
 
-## 6. Inference & GUI (Upcoming)
-### a) Unified Inference Script
-A single entry point to load models and run predictions.
+## 🖥️ Streamlit GUI
 
-### b) Streamlit GUI
-Launched via:
-```bash
-python src/main.py
-```
+Launch the GUI with:
 
----
+    python src/main.py
 
-## 7. Installation
-```bash
-# Create and activate environment
-python -m venv .venv
-source .venv/bin/activate # Use .venv\Scripts\activate on Windows
+The interface includes:
 
-# Install dependencies
-pip install -r requirements.txt
-```
+- Data Exploration
+- Train Model
+- Evaluate Model
+- Inference
 
 ---
 
-## 8. Goals
-* Understand ML workflows end‑to‑end.
-* Compare frameworks in a consistent environment.
-* Build intuition through hands‑on experimentation.
+## 🔧 Installation
+
+    python -m venv .venv
+    source .venv/bin/activate        # Windows: .venv\Scripts\activate
+    pip install -r requirements.txt
 
 ---
 
-## 9. Dataset Types and Logic
+## 📊 Dataset Overview
 
-| Dataset | Type | Classes | Binary? |
-| :--- | :--- | :--- | :--- |
-| Iris | Tabular | 3 | ❌ No |
-| MNIST | Images | 10 | ❌ No |
-| IMDB | Text | 2 | ✅ Yes |
+### Iris
+- Tabular
+- 3 classes
+- Not binary
 
-### Why This Matters
-Logistic regression performs well on Iris but struggles on MNIST/IMDB, demonstrating why model capacity and Deep Learning matter.
+### MNIST
+- Image classification
+- 10 classes
+- Not binary
+
+### IMDB
+- Text sentiment
+- 2 classes
+- Binary
+
+These datasets illustrate how different frameworks handle tabular, image, and text data — and why model capacity matters.
+
+---
+
+## 🎯 Goals of the Project
+
+- Teach ML workflows end‑to‑end
+- Compare frameworks in a consistent environment
+- Provide a reproducible, educational ML sandbox
+- Help learners build intuition through experimentation
+- Demonstrate clean engineering practices and artifact management
+
+---
+
+## 📄 License
+
+MIT License.

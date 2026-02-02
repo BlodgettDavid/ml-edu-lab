@@ -1,18 +1,37 @@
 # Python caches
 __pycache__/
 *.pyc
+*.pyo
 
-# Virtual env
+# Virtual environments
 .venv/
+venv/
 
-# Generated artifacts (new architecture)
-artifacts/models/
-artifacts/plots/
-artifacts/logs/
-artifacts/data/
+# Streamlit cache
+.streamlit/
 
-# OS
+# Artifacts (models, logs, plots, etc.)
+artifacts/
+
+# Model files (global ignore)
+*.pt
+*.pth
+*.pkl
+*.pickle
+*.joblib
+*.keras
+*.h5
+
+# Logs
+*.log
+
+# OS junk
 .DS_Store
 Thumbs.db
+desktop.ini
 
+# Jupyter
+.ipynb_checkpoints/
+
+# Personal notes
 architectualandmodelingnotes.txt
