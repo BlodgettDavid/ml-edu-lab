@@ -51,3 +51,14 @@ def display_results(result: dict):
     if result.get("curves_path"):
         st.subheader("Training Curves")
         st.image(result["curves_path"])
+
+
+def display_inference_results(result: dict):
+    st.subheader("Inference Results")
+
+    st.write(f"**Framework:** {result['framework']}")
+    st.write(f"**Dataset:** {result['dataset']}")
+    st.write(f"**Accuracy:** {result['accuracy']:.4f}")
+    st.write(f"**Samples:** {result['num_samples']}")
+    st.write(f"**Correct Predictions:** {result['num_correct']}")
+    st.write(f"**Timestamp:** {result['timestamp']}")

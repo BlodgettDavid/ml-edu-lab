@@ -3,20 +3,27 @@ import sys
 import argparse
 
 
-# NEW: import inference utilities
-from src.utils.inference_utils import load_model, run_inference
+# CLI inference helpers (single‑sample inference)
+from src.utils.inference_utils import load_model, run_inference as run_sample_inference
 
-# Correct imports for demos
-from src.algorithms.sklearn_demo import run_sklearn_demo
-from src.algorithms.tensorflow_demo import run_tensorflow_demo
-from src.algorithms.pytorch_demo import run_pytorch_demo
-from src.utils.artifact_utils import prepare_artifact_dirs
+# Training / evaluation demos + model loaders
+from src.algorithms.sklearn_demo import run_sklearn_demo, load_sklearn_model
+from src.algorithms.tensorflow_demo import run_tensorflow_demo, load_tensorflow_model
+from src.algorithms.pytorch_demo import run_pytorch_demo, load_pytorch_model
 
-#for the evaluetion
-import os
-from .algorithms.sklearn_demo import load_sklearn_model
-from .algorithms.tensorflow_demo import load_tensorflow_model
-from .algorithms.pytorch_demo import load_pytorch_model
+# Dataset loaders for inference
+from src.data_loaders.iris_loader import load_iris_dataset
+from src.data_loaders.mnist_loader import load_mnist_dataset
+from src.data_loaders.imdb_loader import load_imdb_dataset
+
+
+
+from src.utils.artifact_utils import (
+    prepare_artifact_dirs,
+    load_metadata,
+    extract_timestamp_from_filename,
+)
+
 
 def run_demo(
     framework,
@@ -86,9 +93,8 @@ def cli_inference(args):
     """Run inference from the command line."""
     model = load_model(args.model)
     input_values = [float(x) for x in args.input.split(",")]
-    prediction = run_inference(model, input_values)
+    prediction = run_sample_inference(model, input_values)
     print(f"Prediction: {prediction}")
-
 
 def evaluate_model(model_path: str):
     """
@@ -130,6 +136,299 @@ def evaluate_model(model_path: str):
         return load_pytorch_model(model_path, dataset)
 
     raise ValueError(f"Unsupported framework: {framework}")
+
+
+def run_inference(model_path: str) -> dict:
+    """
+    Batch inference for the GUI.
+    Loads the model directly (not via evaluation loaders),
+    loads the correct test set, runs predictions, and returns
+    a unified inference dictionary.
+    """
+
+    import numpy as np
+    from datetime import datetime
+    import joblib
+    import torch
+    import tensorflow as tf
+
+    filename = os.path.basename(model_path).lower()
+
+    # --- Detect framework ---
+    if "sklearn" in filename:
+        framework = "sklearn"
+    elif "tensorflow" in filename:
+        framework = "tensorflow"
+    elif "pytorch" in filename:
+        framework = "pytorch"
+    else:
+        raise ValueError(f"Cannot detect framework from filename: {filename}")
+
+    # --- Detect dataset ---
+    if "iris" in filename:
+        dataset = "iris"
+    elif "mnist" in filename:
+        dataset = "mnist"
+    elif "imdb" in filename:
+        dataset = "imdb"
+    else:
+        raise ValueError(f"Cannot detect dataset from filename: {filename}")
+
+    # ============================================================
+    #  SKLEARN
+    # ============================================================
+    if framework == "sklearn":
+        model = joblib.load(model_path)
+
+        if dataset == "iris":
+            X, y, _, _ = load_iris_dataset()
+            X_test, y_test = X, y
+
+        elif dataset == "mnist":
+            (_, _), (X_test, y_test) = load_mnist_dataset()
+            X_test = X_test.reshape(len(X_test), -1)
+
+        elif dataset == "imdb":
+            _, X_test, _, y_test = load_imdb_dataset()
+
+        preds = model.predict(X_test)
+
+    # ============================================================
+    #  TENSORFLOW
+    # ============================================================
+    elif framework == "tensorflow":
+        model = tf.keras.models.load_model(model_path)
+
+        if dataset == "mnist":
+            (_, _), (X_test, y_test) = load_mnist_dataset()
+            X_test = X_test.reshape(-1, 28, 28, 1).astype("float32") / 255.0
+
+        elif dataset == "iris":
+            X, y, _, _ = load_iris_dataset()
+            from sklearn.model_selection import train_test_split
+            _, X_test, _, y_test = train_test_split(
+                X, y, test_size=0.2, random_state=42, stratify=y
+            )
+
+        elif dataset == "imdb":
+            _, X_test, _, y_test = load_imdb_dataset()
+            X_test = tf.keras.preprocessing.sequence.pad_sequences(X_test, maxlen=500)
+
+        probs = model.predict(X_test, verbose=0)
+        preds = np.argmax(probs, axis=1)
+
+    # ============================================================
+    #  PYTORCH
+    # ============================================================
+    elif framework == "pytorch":
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+
+        # --- Rebuild model architecture from metadata ---
+        # We reuse the evaluation loader ONLY to reconstruct the model,
+        # not for test data or predictions.
+        loaded_eval = load_pytorch_model(model_path, dataset)
+        # But we ignore its predictions and metadata.
+
+        model = loaded_eval  # load_pytorch_model returns a dict? No — it returns dict, not model.
+
+        # Actually load_pytorch_model returns a dict, not the model.
+        # So we reconstruct manually:
+
+        # Reconstruct model based on dataset
+        if dataset == "mnist":
+            class SimpleCNN(torch.nn.Module):
+                def __init__(self, depth=1, dropout=0.0):
+                    super().__init__()
+                    layers = []
+                    in_channels = 1
+                    out_channels = 16
+
+                    for _ in range(depth):
+                        layers.append(torch.nn.Conv2d(in_channels, out_channels, 3, padding=1))
+                        layers.append(torch.nn.ReLU())
+                        if dropout > 0:
+                            layers.append(torch.nn.Dropout2d(dropout))
+                        in_channels = out_channels
+
+                    self.conv_stack = torch.nn.Sequential(*layers)
+                    self.fc = torch.nn.Linear(out_channels * 28 * 28, 10)
+
+                def forward(self, x):
+                    x = self.conv_stack(x)
+                    x = x.view(x.size(0), -1)
+                    return self.fc(x)
+
+            # Load metadata
+            meta = load_metadata("mnist", "pytorch", extract_timestamp_from_filename(model_path))
+            depth = meta["depth"]
+            dropout = meta["dropout"]
+
+            model = SimpleCNN(depth=depth, dropout=dropout)
+            model.load_state_dict(torch.load(model_path, map_location=device))
+            model.to(device)
+            model.eval()
+
+            (_, _), (X_test, y_test) = load_mnist_dataset()
+            X_test = torch.tensor(X_test, dtype=torch.float32).unsqueeze(1)
+            y_test = torch.tensor(y_test, dtype=torch.long)
+
+            with torch.no_grad():
+                logits = model(X_test.to(device))
+                preds = logits.argmax(dim=1).cpu().numpy()
+
+        elif dataset == "iris":
+            # Load scaler
+            scaler_path = model_path.replace("_model_", "_scaler_").replace(".pt", ".pkl")
+            scaler = joblib.load(scaler_path)
+
+            X, y, _, _ = load_iris_dataset()
+            X = scaler.transform(X)
+
+            from sklearn.model_selection import train_test_split
+            _, X_test, _, y_test = train_test_split(
+                X, y, test_size=0.2, random_state=42, stratify=y
+            )
+
+            X_test = torch.tensor(X_test, dtype=torch.float32)
+            y_test = torch.tensor(y_test, dtype=torch.long)
+
+            # Rebuild model
+            meta = load_metadata("iris", "pytorch", extract_timestamp_from_filename(model_path))
+            depth = meta["depth"]
+            dropout = meta["dropout"]
+
+            layers = []
+            input_dim = 4
+            hidden_dim = 32
+            for i in range(depth):
+                layers.append(torch.nn.Linear(input_dim if i == 0 else hidden_dim, hidden_dim))
+                layers.append(torch.nn.ReLU())
+                if dropout > 0:
+                    layers.append(torch.nn.Dropout(dropout))
+            layers.append(torch.nn.Linear(hidden_dim, 3))
+            model = torch.nn.Sequential(*layers)
+
+            model.load_state_dict(torch.load(model_path, map_location=device))
+            model.to(device)
+            model.eval()
+
+            with torch.no_grad():
+                logits = model(X_test.to(device))
+                preds = logits.argmax(dim=1).cpu().numpy()
+
+        elif dataset == "imdb":
+            # -------------------------
+            # Load metadata
+            # -------------------------
+            meta = load_metadata("imdb", "pytorch", extract_timestamp_from_filename(model_path))
+            depth = meta["depth"]
+            dropout = meta["dropout"]
+
+            # -------------------------
+            # Rebuild the IMDB CNN
+            # -------------------------
+            class ImdbCNN(torch.nn.Module):
+                def __init__(
+                    self,
+                    vocab_size=20000,
+                    embed_dim=128,
+                    num_filters=128,
+                    kernel_size=5,
+                    hidden_dim=128,
+                    num_classes=2,
+                    depth=2,
+                    dropout=0.3,
+                ):
+                    super().__init__()
+
+                    self.embedding = torch.nn.Embedding(vocab_size, embed_dim)
+
+                    conv_layers = []
+                    in_channels = embed_dim
+
+                    for _ in range(depth):
+                        conv_layers.append(
+                            torch.nn.Conv1d(
+                                in_channels=in_channels,
+                                out_channels=num_filters,
+                                kernel_size=kernel_size,
+                                padding="same",
+                            )
+                        )
+                        conv_layers.append(torch.nn.ReLU())
+                        in_channels = num_filters
+
+                    self.conv_stack = torch.nn.Sequential(*conv_layers)
+                    self.pool = torch.nn.AdaptiveMaxPool1d(1)
+
+                    self.classifier = torch.nn.Sequential(
+                        torch.nn.Dropout(dropout) if dropout > 0 else torch.nn.Identity(),
+                        torch.nn.Linear(num_filters, hidden_dim),
+                        torch.nn.ReLU(),
+                        torch.nn.Dropout(dropout) if dropout > 0 else torch.nn.Identity(),
+                        torch.nn.Linear(hidden_dim, num_classes),
+                    )
+
+                def forward(self, x):
+                    x = self.embedding(x)          # (batch, seq_len, embed_dim)
+                    x = x.transpose(1, 2)          # (batch, embed_dim, seq_len)
+                    x = self.conv_stack(x)         # (batch, num_filters, seq_len)
+                    x = self.pool(x).squeeze(-1)   # (batch, num_filters)
+                    return self.classifier(x)
+
+            # Instantiate model with metadata
+            model = ImdbCNN(
+                vocab_size=20000,
+                embed_dim=128,
+                num_filters=128,
+                kernel_size=5,
+                hidden_dim=128,
+                num_classes=2,
+                depth=depth,
+                dropout=dropout,
+            )
+
+            # -------------------------
+            # Load weights
+            # -------------------------
+            model.load_state_dict(torch.load(model_path, map_location=device))
+            model.to(device)
+            model.eval()
+
+            # -------------------------
+            # Load IMDB test set
+            # -------------------------
+            _, X_test, _, y_test = load_imdb_dataset()
+            X_test = torch.tensor(X_test, dtype=torch.long)
+            y_test = torch.tensor(y_test, dtype=torch.long)
+
+            # -------------------------
+            # Run inference
+            # -------------------------
+            with torch.no_grad():
+                logits = model(X_test.to(device))
+                preds = logits.argmax(dim=1).cpu().numpy()
+
+            y_test = y_test.cpu().numpy()
+
+
+    # ============================================================
+    #  Compute accuracy
+    # ============================================================
+    # Ensure y_test is numpy
+    if isinstance(y_test, torch.Tensor):
+        y_test = y_test.cpu().numpy()
+
+    accuracy = float(np.mean(preds == y_test))
+
+    return {
+        "framework": framework,
+        "dataset": dataset,
+        "accuracy": accuracy,
+        "num_samples": int(len(y_test)),
+        "num_correct": int(np.sum(preds == y_test)),
+        "timestamp": datetime.now().isoformat(timespec="seconds"),
+    }
 
 
 def main():

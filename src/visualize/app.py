@@ -336,8 +336,25 @@ def page_evaluate_model():
         display_results(result)
 
 def page_inference():
-    st.header("Run Inference")
-    st.write("Upload data or enter values to get predictions.")
+    st.header("Inference Mode")
+
+    from src.utils.artifact_utils import list_models
+    from src.main import run_inference
+    from src.visualize.display_utils import display_inference_results
+
+    models = list_models()
+
+    if not models:
+        st.warning("No saved models found. Train a model first.")
+        return
+
+    model_path = st.selectbox("Choose a saved model", models)
+
+    if st.button("Run Inference"):
+        with st.spinner("Running inference..."):
+            result = run_inference(model_path)
+        display_inference_results(result)
+
 
 def page_dev_tests():
     st.header("Developer Smoke Tests")
